@@ -13,7 +13,7 @@ const store = useDrawStore()
     <!-- Left: An Cuong Luminous Brand Capsule -->
     <div class="flex items-center gap-4">
       <div
-        class="bg-white/95 px-3.5 py-2 rounded-xl border border-amber-300/80 shadow-[0_0_24px_rgba(245,208,97,0.28)] flex items-center"
+        class="px-3.5 py-2 rounded-xl border border-amber-300/80 shadow-[0_0_24px_rgba(245,208,97,0.28)] flex items-center"
       >
         <img
           src="/logo.webp"

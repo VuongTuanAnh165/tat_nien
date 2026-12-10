@@ -183,4 +183,41 @@ describe('useDrawStore stage FSM & rules', () => {
     store3.updateRounds([{ ...store3.currentRound, quantity: 0 }])
     expect(store3.currentRound.quantity).toBe(1)
   })
+
+  it('migrates stale /images/prizes/prize-*.png URLs in localStorage to .webp while preserving custom uploaded images', () => {
+    window.localStorage.clear()
+    window.localStorage.setItem(
+      'ancuong-yep-draw',
+      JSON.stringify({
+        rounds: [
+          {
+            id: 'round-1-kk-glass',
+            order: 1,
+            tierLabel: 'Giải Khuyến Khích • Đợt 1/3',
+            prizeName: 'Bộ cốc bình thuỷ tinh',
+            quantity: 3,
+            unitValue: 370_000,
+            imageUrl: '/images/prizes/prize-9.png',
+            mode: 'batch',
+          },
+          {
+            id: 'round-2-kk-bowls',
+            order: 2,
+            tierLabel: 'Giải Khuyến Khích • Đợt 2/3',
+            prizeName: 'Bộ bát đĩa sứ',
+            quantity: 3,
+            unitValue: 380_000,
+            imageUrl: 'data:image/png;base64,customUpload',
+            mode: 'batch',
+          },
+        ],
+      }),
+    )
+
+    createPersistedTestPinia()
+    const store = useDrawStore()
+
+    expect(store.rounds[0]?.imageUrl).toBe('/images/prizes/prize-9.webp')
+    expect(store.rounds[1]?.imageUrl).toBe('data:image/png;base64,customUpload')
+  })
 })

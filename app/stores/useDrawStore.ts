@@ -394,6 +394,24 @@ export const useDrawStore = defineStore(
     }
 
     function reconcileHydratedSpinState() {
+      // Migrate legacy /images/prizes/prize-*.png paths persisted before switching to .webp
+      const defaultById = new Map(DEFAULT_PRIZE_ROUNDS.map(r => [r.id, r]))
+      let migratedRoundImages = false
+      rounds.value = rounds.value.map((r) => {
+        if (/^\/images\/prizes\/prize-\d+\.png$/i.test(r.imageUrl)) {
+          migratedRoundImages = true
+          const def = defaultById.get(r.id)
+          return {
+            ...r,
+            imageUrl: def ? def.imageUrl : r.imageUrl.replace(/\.png$/i, '.webp'),
+          }
+        }
+        return r
+      })
+      if (migratedRoundImages) {
+        flushPersistSync()
+      }
+
       if (status.value === 'SPINNING_PERSON' || status.value === 'DECELERATING_PERSON') {
         if (lockedDepartment.value && activeCandidates.value.length > 0) {
           status.value = 'DEPT_LOCKED'

@@ -40,7 +40,7 @@ async function submitPin() {
       @submit.prevent="submitPin"
     >
       <div class="flex flex-col items-center text-center space-y-3">
-        <div class="bg-white px-4 py-2 rounded-xl border border-amber-300/80">
+        <div class="px-4 py-2 rounded-xl border border-amber-300/80">
           <img src="/logo.webp" alt="Logo Công ty An Cường" class="h-10 w-auto object-contain" />
         </div>
         <h1 class="text-2xl font-black text-white tracking-tight">

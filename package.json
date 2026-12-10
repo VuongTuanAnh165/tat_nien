@@ -8,8 +8,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "test": "vitest run",
-    "extract:prizes": "node scripts/extract-prize-images.mjs"
+    "test": "vitest run"
   },
   "dependencies": {
     "@pinia/nuxt": "^1.0.3",

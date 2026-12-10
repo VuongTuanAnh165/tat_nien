@@ -8,7 +8,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Bộ cốc bình thuỷ tinh',
     quantity: 3,
     unitValue: 370_000,
-    imageUrl: '/images/prizes/prize-9.png',
+    imageUrl: '/images/prizes/prize-9.webp',
     mode: 'batch',
   },
   {
@@ -18,7 +18,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Bộ bát đĩa sứ',
     quantity: 3,
     unitValue: 380_000,
-    imageUrl: '/images/prizes/prize-7.png',
+    imageUrl: '/images/prizes/prize-7.webp',
     mode: 'batch',
   },
   {
@@ -28,7 +28,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Ấm siêu tốc',
     quantity: 4,
     unitValue: 406_000,
-    imageUrl: '/images/prizes/prize-8.png',
+    imageUrl: '/images/prizes/prize-8.webp',
     mode: 'batch',
   },
   {
@@ -38,7 +38,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Bếp từ ăn lẩu',
     quantity: 1,
     unitValue: 960_000,
-    imageUrl: '/images/prizes/prize-6.png',
+    imageUrl: '/images/prizes/prize-6.webp',
     mode: 'single',
   },
   {
@@ -48,7 +48,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Bộ nồi cao cấp',
     quantity: 1,
     unitValue: 1_500_000,
-    imageUrl: '/images/prizes/prize-4.png',
+    imageUrl: '/images/prizes/prize-4.webp',
     mode: 'single',
   },
   {
@@ -58,7 +58,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Quạt điều hoà',
     quantity: 1,
     unitValue: 1_800_000,
-    imageUrl: '/images/prizes/prize-5.png',
+    imageUrl: '/images/prizes/prize-5.webp',
     mode: 'single',
   },
   {
@@ -68,7 +68,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Nồi chiên hơi nước',
     quantity: 1,
     unitValue: 2_900_000,
-    imageUrl: '/images/prizes/prize-2.png',
+    imageUrl: '/images/prizes/prize-2.webp',
     mode: 'two-stage',
   },
   {
@@ -78,7 +78,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Cây lọc nước',
     quantity: 1,
     unitValue: 3_350_000,
-    imageUrl: '/images/prizes/prize-3.png',
+    imageUrl: '/images/prizes/prize-3.webp',
     mode: 'two-stage',
   },
   {
@@ -88,7 +88,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     prizeName: 'Máy giặt cao cấp',
     quantity: 1,
     unitValue: 6_500_000,
-    imageUrl: '/images/prizes/prize-1.png',
+    imageUrl: '/images/prizes/prize-1.webp',
     mode: 'two-stage',
   },
 ]

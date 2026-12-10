@@ -68,7 +68,7 @@ onMounted(() => {
       <!-- Top Admin Bar -->
       <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
         <div class="flex items-center gap-3">
-          <div class="bg-white px-3 py-1.5 rounded-xl border border-amber-300/70">
+          <div class="px-3 py-1.5 rounded-xl border border-amber-300/70">
             <img src="/logo.webp" alt="Logo Công ty An Cường" class="h-8 w-auto object-contain" />
           </div>
           <div>
