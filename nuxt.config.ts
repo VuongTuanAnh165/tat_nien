@@ -7,6 +7,9 @@ export default defineNuxtConfig({
     '@pinia/nuxt',
     'pinia-plugin-persistedstate/nuxt',
   ],
+  piniaPluginPersistedstate: {
+    storage: 'localStorage',
+  },
   css: ['~/assets/css/main.css'],
   vite: {
     plugins: [tailwindcss()],
