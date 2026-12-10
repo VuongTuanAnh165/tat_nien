@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
+  ssr: false,
   devtools: { enabled: false },
   modules: [
     '@pinia/nuxt',
@@ -28,10 +29,10 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
-    googleSheetId: '1UP1LkgVHmw7lWUffQuueVqrMSmHQD6vRGIjoYd1uqkQ',
+    googleSheetId: '',
     googleSheetGid: '0',
     adminPin: '2026',
-    sessionSecret: 'ancuong-yep-default-hmac-secret-change-in-prod-2026',
+    sessionSecret: '',
   },
   routeRules: {
     '/**': {

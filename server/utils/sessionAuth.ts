@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const ADMIN_COOKIE_NAME = 'yep_admin_session'
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000
@@ -6,6 +6,20 @@ const RATE_WINDOW_MS = 60 * 1000
 const MAX_FAILED_ATTEMPTS = 8
 
 const failedAttemptsByIp = new Map<string, number[]>()
+let devEphemeralSecret: string | null = null
+
+export function resolveSessionSecret(
+  configuredSecret: string | undefined,
+  nodeEnv = process.env.NODE_ENV,
+): string {
+  const trimmed = (configuredSecret ?? '').trim()
+  if (trimmed.length > 0) return trimmed
+  if (nodeEnv === 'production') return ''
+  if (!devEphemeralSecret) {
+    devEphemeralSecret = randomBytes(32).toString('hex')
+  }
+  return devEphemeralSecret
+}
 
 function safeCompareStrings(a: string, b: string): boolean {
   const hashA = createHmac('sha256', 'pin-compare').update(a).digest()

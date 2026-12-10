@@ -54,4 +54,36 @@ describe('parseParticipantsCsv', () => {
     expect(() => parseParticipantsCsv('Foo,Bar\n1,2')).toThrow(/cột/)
     expect(() => parseParticipantsCsv('HoTen,BoPhan\n   ,   ')).toThrow(/nhân sự/)
   })
+
+  it('keeps participant IDs stable when a new row is inserted at the top of Google Sheet', () => {
+    const initial = parseParticipantsCsv('HoTen,BoPhan\nĐỗ Quỳnh Mai,Kế toán')
+    const afterInsertAtTop = parseParticipantsCsv(
+      'HoTen,BoPhan\nNgười Mới Thêm,HCNS\nĐỗ Quỳnh Mai,Kế toán',
+    )
+
+    const maiBefore = initial.participants[0]!
+    const maiAfter = afterInsertAtTop.participants.find(p => p.fullName === 'Đỗ Quỳnh Mai')!
+    expect(maiAfter.id).toBe(maiBefore.id)
+  })
+
+  it('handles leading blank lines before TSV header, space before quoted CSV field, and mixed NFD/NFC Unicode', () => {
+    const nfdDept = 'Phòng Kinh doanh'.normalize('NFD')
+    const nfcDept = 'Phòng Kinh doanh'.normalize('NFC')
+
+    const csvWithSpacesAndNfd = [
+      '',
+      '   ',
+      'HoTen,BoPhan',
+      `Hà Thị Nhung, "${nfdDept}, Nhóm 1"`,
+      `Hà Thị Nhung,"${nfcDept}, Nhóm 1"`,
+    ].join('\n')
+
+    const parsed = parseParticipantsCsv(csvWithSpacesAndNfd)
+    expect(parsed.participants).toHaveLength(2)
+    expect(parsed.departments).toEqual(['Phòng Kinh doanh, Nhóm 1'])
+    expect(parsed.duplicateWarnings).toHaveLength(1)
+
+    const tsvWithBlankStart = '\n\nHoTen\tBoPhan\nLê Văn Ước\tChất lượng 1'
+    expect(parseParticipantsCsv(tsvWithBlankStart).participants[0]?.department).toBe('Chất lượng 1')
+  })
 })

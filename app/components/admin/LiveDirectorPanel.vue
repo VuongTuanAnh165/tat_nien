@@ -17,6 +17,15 @@ const store = useDrawStore()
 const liveStatus = computed(() => props.snapshot?.status ?? store.status)
 const liveCandidates = computed(() => props.snapshot?.activeCandidates ?? store.activeCandidates)
 const liveLockedDept = computed(() => props.snapshot?.lockedDepartment ?? store.lockedDepartment)
+const liveError = computed(() => props.snapshot?.lastError ?? store.lastError)
+const liveRound = computed(() => {
+  const id = props.snapshot?.currentRoundId ?? store.currentRoundId
+  return store.rounds.find(r => r.id === id) ?? store.currentRound
+})
+const liveRemainingSlots = computed(() => {
+  const won = store.wonCountByRound.get(liveRound.value.id) ?? 0
+  return Math.max(0, liveRound.value.quantity - won)
+})
 
 const statusLabelMap: Record<string, string> = {
   IDLE: 'Đang chờ quay (Bệ trưng bày quà)',
@@ -33,7 +42,7 @@ const spaceActionLabel = computed(() => {
     case 'IDLE':
       return 'BẮT ĐẦU QUAY (SPACE)'
     case 'SPINNING':
-      return store.currentRound.mode === 'two-stage' ? 'KHÓA BỘ PHẬN (SPACE)' : 'CHỐT DỪNG QUAY (SPACE)'
+      return liveRound.value.mode === 'two-stage' ? 'KHÓA BỘ PHẬN (SPACE)' : 'CHỐT DỪNG QUAY (SPACE)'
     case 'DEPT_LOCKED':
       return 'QUAY TÌM CHỦ NHÂN (SPACE)'
     case 'SPINNING_PERSON':
@@ -86,21 +95,29 @@ function toggleStageMute() {
         <!-- Active Round Info -->
         <div class="p-4 rounded-xl bg-black/50 border border-white/10 flex items-center gap-4">
           <div class="w-14 h-14 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
-            <img :src="store.currentRound.imageUrl" :alt="store.currentRound.prizeName" class="max-h-full max-w-full object-contain" />
+            <img :src="liveRound.imageUrl" :alt="liveRound.prizeName" class="max-h-full max-w-full object-contain" />
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-xs font-bold uppercase tracking-wider text-amber-300">
-              {{ store.currentRound.tierLabel }}
+              {{ liveRound.tierLabel }}
             </p>
             <p class="text-lg font-black text-white truncate">
-              {{ store.currentRound.prizeName }}
+              {{ liveRound.prizeName }}
             </p>
             <p class="text-xs text-white/65">
-              Còn lại: <strong>{{ store.remainingSlotsInRound }}/{{ store.currentRound.quantity }}</strong> •
+              Còn lại: <strong>{{ liveRemainingSlots }}/{{ liveRound.quantity }}</strong> •
               Ứng viên hợp lệ: <strong class="text-emerald-300">{{ store.eligibleParticipants.length }} người</strong>
             </p>
           </div>
         </div>
+
+        <p
+          v-if="liveError"
+          role="alert"
+          class="p-3.5 rounded-xl bg-red-950/85 border border-red-400/50 text-red-200 text-sm font-bold"
+        >
+          {{ liveError }}
+        </p>
 
         <!-- Live Candidates Preview on Laptop Screen -->
         <div v-if="liveLockedDept || liveCandidates.length > 0" class="p-4 rounded-xl bg-amber-950/35 border border-amber-300/30 space-y-2">
@@ -122,7 +139,7 @@ function toggleStageMute() {
                 </p>
               </div>
               <button
-                v-if="liveStatus === 'REVEALED' && store.currentRound.mode === 'batch'"
+                v-if="liveStatus === 'REVEALED' && liveRound.mode === 'batch'"
                 type="button"
                 class="px-2.5 py-1 rounded bg-red-500/25 hover:bg-red-500/45 border border-red-400/40 text-xs font-bold text-red-200 shrink-0 cursor-pointer"
                 @click="emit('command', { type: 'REJECT_CARD', cardIndex: idx })"
@@ -254,7 +271,7 @@ function toggleStageMute() {
           :disabled="liveStatus !== 'IDLE' && liveStatus !== 'REVEALED'"
           class="p-3.5 rounded-xl border text-left flex items-center gap-3 transition cursor-pointer disabled:opacity-45"
           :class="
-            round.id === store.currentRound.id
+            round.id === liveRound.id
               ? 'bg-amber-400/15 border-amber-300 shadow-[0_0_20px_rgba(245,208,97,0.2)]'
               : (store.wonCountByRound.get(round.id) ?? 0) >= round.quantity
                 ? 'bg-emerald-950/35 border-emerald-500/35'

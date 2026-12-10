@@ -6,6 +6,7 @@ import { parseParticipantsCsv } from '~/utils/participantNormalizer'
 
 const emit = defineEmits<{
   mutated: []
+  resetStage: []
 }>()
 
 const store = useDrawStore()
@@ -40,7 +41,7 @@ async function syncFromGoogleSheet() {
     }>('/api/participants')
 
     store.setParticipants(res.participants, res.duplicateWarnings, res.syncedAt)
-    emit('mutated')
+    emit('resetStage')
     feedback.value = {
       type: 'success',
       text: `Đã đồng bộ thành công ${res.participants.length} nhân sự từ Google Sheet! Toàn bộ dữ liệu đã lưu an toàn Offline.`,
@@ -59,7 +60,7 @@ function applyOfflineCsvText(rawText: string) {
   try {
     const parsed = parseParticipantsCsv(rawText)
     store.setParticipants(parsed.participants, parsed.duplicateWarnings, Date.now())
-    emit('mutated')
+    emit('resetStage')
     pastedCsv.value = ''
     showOfflineImport.value = false
     feedback.value = {

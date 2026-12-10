@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { useDrawStore } from '~/stores/useDrawStore'
 
+const emit = defineEmits<{
+  selectRound: [roundId: string]
+}>()
+
 const store = useDrawStore()
 </script>
 
@@ -39,7 +43,7 @@ const store = useDrawStore()
         :disabled="store.status !== 'IDLE' && store.status !== 'REVEALED'"
         :aria-label="`Chuyển tới ${round.tierLabel}: ${round.prizeName}`"
         class="group relative flex items-center transition-all duration-300 focus:outline-none"
-        @click="store.selectRound(round.id)"
+        @click="emit('selectRound', round.id)"
       >
         <span
           class="block rounded-full transition-all duration-300"

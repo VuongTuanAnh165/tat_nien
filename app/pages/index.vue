@@ -16,6 +16,18 @@ const store = useDrawStore()
 const sound = useSoundEngine(() => store.isMuted)
 const confetti = useConfetti()
 
+function emitSnapshot() {
+  broadcastStageSnapshot({
+    status: store.status,
+    currentRoundId: store.currentRoundId,
+    activeCandidates: store.activeCandidates,
+    lockedDepartment: store.lockedDepartment,
+    redrawingCardIndex: store.redrawingCardIndex,
+    lastError: store.lastError,
+    updatedAt: Date.now(),
+  })
+}
+
 function triggerSpace() {
   sound.unlockAudio()
   const before = store.status
@@ -25,8 +37,22 @@ function triggerSpace() {
     sound.playSpinLoop()
   } else if (before === 'SPINNING' && after === 'DECELERATING') {
     sound.stopSpinLoop()
-  } else if (before === 'SPINNING_PERSON' && after === 'DECELERATING_PERSON') {
-    // Keep drumroll intensifying through deceleration until reveal!
+  }
+}
+
+function triggerSelectRound(roundId: string) {
+  sound.stopAllSounds()
+  confetti.clearConfetti()
+  if (store.selectRound(roundId)) {
+    notifyStoreMutated()
+  }
+}
+
+function triggerStepRound(dir: -1 | 1) {
+  sound.stopAllSounds()
+  confetti.clearConfetti()
+  if (store.stepRound(dir)) {
+    notifyStoreMutated()
   }
 }
 
@@ -36,19 +62,21 @@ function triggerConfirm() {
     store.confirmCurrentWinners()
     notifyStoreMutated()
   } else if (store.status === 'IDLE' && store.isRoundCompleted) {
-    store.stepRound(1)
-    notifyStoreMutated()
+    triggerStepRound(1)
   }
 }
 
 function triggerRejectCurrent() {
   sound.unlockAudio()
   if (store.status !== 'REVEALED') return
-  if (store.rejectAndRedrawCurrent()) {
-    confetti.clearConfetti()
+  const spun = store.rejectAndRedrawCurrent()
+  confetti.clearConfetti()
+  if (spun) {
     sound.playSpinLoop()
-    notifyStoreMutated()
+  } else {
+    sound.stopAllSounds()
   }
+  notifyStoreMutated()
 }
 
 function triggerRejectCard(cardIndex: number) {
@@ -56,6 +84,8 @@ function triggerRejectCard(cardIndex: number) {
   if (store.rejectSingleBatchCard(cardIndex)) {
     sound.playSpinLoop()
     notifyStoreMutated()
+  } else {
+    emitSnapshot()
   }
 }
 
@@ -83,9 +113,7 @@ function handleRemoteCommand(cmd: RemoteCommand) {
       triggerRejectCard(cmd.cardIndex)
       break
     case 'SELECT_ROUND':
-      sound.stopAllSounds()
-      confetti.clearConfetti()
-      store.selectRound(cmd.roundId)
+      triggerSelectRound(cmd.roundId)
       break
     case 'SET_THEME':
       store.setTheme(cmd.theme)
@@ -94,6 +122,16 @@ function handleRemoteCommand(cmd: RemoteCommand) {
       store.toggleMute()
       if (store.isMuted) sound.stopAllSounds()
       break
+    case 'REQUEST_SNAPSHOT':
+      emitSnapshot()
+      break
+    case 'RESET_STAGE':
+      sound.stopAllSounds()
+      confetti.clearConfetti()
+      store.$hydrate()
+      store.clearTransientSpinState()
+      emitSnapshot()
+      break
   }
 }
 
@@ -101,6 +139,8 @@ const { broadcastStageSnapshot, notifyStoreMutated } = useStageChannel({
   onCommand: handleRemoteCommand,
   onStoreMutated: () => {
     store.$hydrate()
+    store.reconcileHydratedSpinState()
+    emitSnapshot()
   },
 })
 
@@ -109,12 +149,7 @@ const { isCursorHidden } = useStageHotkeys({
   onConfirm: triggerConfirm,
   onRejectCurrent: triggerRejectCurrent,
   onRejectCard: triggerRejectCard,
-  onStepRound: (dir) => {
-    if (store.stepRound(dir)) {
-      confetti.clearConfetti()
-      notifyStoreMutated()
-    }
-  },
+  onStepRound: triggerStepRound,
   onToggleFullscreen: toggleFullscreen,
   onToggleMute: () => {
     store.toggleMute()
@@ -126,7 +161,17 @@ const { isCursorHidden } = useStageHotkeys({
   },
 })
 
-// Push live snapshots to /admin Director Desk whenever stage state changes
+// Ensure spin loop stops even when BatchDraw triggers auto-stop after 3s
+watch(
+  () => store.status,
+  (next) => {
+    if (next === 'DECELERATING') {
+      sound.stopSpinLoop()
+    }
+  },
+)
+
+// Push live snapshots to /admin Director Desk immediately and on every state change
 watch(
   () => [
     store.status,
@@ -137,17 +182,9 @@ watch(
     store.activeCandidates,
   ],
   () => {
-    broadcastStageSnapshot({
-      status: store.status,
-      currentRoundId: store.currentRoundId,
-      activeCandidates: store.activeCandidates,
-      lockedDepartment: store.lockedDepartment,
-      redrawingCardIndex: store.redrawingCardIndex,
-      lastError: store.lastError,
-      updatedAt: Date.now(),
-    })
+    emitSnapshot()
   },
-  { deep: true },
+  { deep: true, immediate: true },
 )
 
 function onBatchCardLocked(idx: number) {
@@ -186,7 +223,7 @@ function onFinaleRevealed() {
     class="relative min-h-screen w-full stage-backdrop overflow-hidden flex flex-col justify-between"
     :class="{ 'cursor-none-stage': isCursorHidden && store.status !== 'IDLE' }"
   >
-    <!-- Ambient Golden Radial Spotlight & Corner Glows -->
+    <!-- Ambient Golden Radial Spotlight -->
     <div
       class="pointer-events-none absolute inset-0 transition-opacity duration-700"
       :class="
@@ -196,14 +233,23 @@ function onFinaleRevealed() {
       "
     />
 
-    <StageHeader />
+    <StageHeader @select-round="triggerSelectRound" />
+
+    <!-- Global Stage Error Banner when outside IDLE (e.g. 0 backup candidates left on single-card redraw) -->
+    <div
+      v-if="store.status !== 'IDLE' && store.lastError"
+      role="alert"
+      class="z-30 mx-auto max-w-2xl px-5 py-2.5 rounded-xl bg-red-950/90 border border-red-400/60 text-red-100 text-sm font-bold text-center shadow-lg"
+    >
+      {{ store.lastError }}
+    </div>
 
     <!-- Center Stage Arena -->
     <div class="relative z-10 flex-1 flex items-center justify-center py-2">
       <PrizeShowcase
         v-if="store.status === 'IDLE'"
         @start="triggerSpace"
-        @next-round="store.stepRound(1)"
+        @next-round="triggerStepRound(1)"
       />
 
       <BatchDrawStage
@@ -235,7 +281,7 @@ function onFinaleRevealed() {
       />
     </div>
 
-    <!-- Discreet Hotkey Footer (Fades away while spinning) -->
+    <!-- Discreet Hotkey Footer -->
     <footer
       class="z-10 px-6 pb-3 pt-1 flex items-center justify-between text-[11px] text-white/35 select-none transition-opacity duration-500"
       :class="store.status === 'IDLE' || store.status === 'REVEALED' ? 'opacity-100' : 'opacity-0'"

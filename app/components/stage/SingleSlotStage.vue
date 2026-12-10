@@ -150,7 +150,7 @@ watch(
       killAnimations()
       motionBlurPx.value = 0
       const winner = store.activeCandidates[0]
-      if (winner) {
+      if (winner && stripItems.value.length === 0) {
         stripItems.value = [pickRandomPeer(winner.id), winner, pickRandomPeer(winner.id)]
         if (reelRef.value) {
           gsap.set(reelRef.value, { y: 0, force3D: true })
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
             <p
               class="text-3xl sm:text-4xl xl:text-6xl font-black tracking-tight truncate max-w-full"
               :class="
-                store.status === 'REVEALED' && idx === 1
+                store.status === 'REVEALED' && item.id === store.activeCandidates[0]?.id
                   ? 'gold-gradient-text scale-105 transition-transform duration-300'
                   : 'text-white'
               "

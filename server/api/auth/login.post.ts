@@ -4,6 +4,7 @@ import {
   checkLoginRateLimit,
   clearLoginFailures,
   recordFailedLogin,
+  resolveSessionSecret,
   verifyPinAndIssueToken,
 } from '~~/server/utils/sessionAuth'
 
@@ -17,12 +18,20 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody<{ pin?: string }>(event)
   const config = useRuntimeConfig(event)
+  const secret = resolveSessionSecret(String(config.sessionSecret ?? ''))
+  if (!secret) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Chưa cấu hình biến môi trường bảo mật NUXT_SESSION_SECRET trên Server/Vercel.',
+    })
+  }
+
+  const body = await readBody<{ pin?: string }>(event)
   const token = verifyPinAndIssueToken(
     String(body?.pin ?? ''),
     String(config.adminPin),
-    String(config.sessionSecret),
+    secret,
   )
 
   if (!token) {

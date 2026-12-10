@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useDrawStore } from '~/stores/useDrawStore'
 import StageHeader from '~/components/stage/StageHeader.vue'
 import PrizeShowcase from '~/components/stage/PrizeShowcase.vue'
+import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
 
 describe('Stage LED presentation components', () => {
   it('renders An Cuong branding, active prize round, and escapes HTML payloads safely', () => {
@@ -29,5 +30,31 @@ describe('Stage LED presentation components', () => {
     expect(showcase.text()).toContain('1 ứng viên')
     // Ensure no raw unescaped script/img injection exists
     expect(showcase.find('img[onerror]').exists()).toBe(false)
+  })
+
+  it('renders remote snapshot round and lastError alert inside LiveDirectorPanel', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useDrawStore()
+
+    const director = mount(LiveDirectorPanel, {
+      props: {
+        snapshot: {
+          status: 'REVEALED',
+          currentRoundId: 'round-9-nhat-washer',
+          activeCandidates: [
+            { id: 'emp-1', fullName: 'Đỗ Quỳnh Mai', department: 'Kế toán', enabled: true },
+          ],
+          lockedDepartment: 'Kế toán',
+          redrawingCardIndex: null,
+          lastError: 'Không còn ứng viên dự phòng nào để quay bù thẻ này.',
+          updatedAt: Date.now(),
+        },
+      },
+      global: { plugins: [pinia] },
+    })
+
+    expect(director.text()).toContain('Máy giặt cao cấp')
+    expect(director.text()).toContain('Không còn ứng viên dự phòng nào để quay bù thẻ này.')
   })
 })

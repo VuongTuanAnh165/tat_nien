@@ -15,6 +15,7 @@ function stripDiacriticsAndSymbols(value: string): string {
 
 function sanitizeText(raw: string, maxLen = 120): string {
   return raw
+    .normalize('NFC')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -38,9 +39,10 @@ function detectDelimiter(headerLine: string): ',' | '\t' | ';' {
 
 function parseDelimitedRows(rawText: string): string[][] {
   const cleaned = rawText.replace(/^\uFEFF/, '')
-  const firstLineEnd = cleaned.search(/\r?\n/)
-  const firstLine = firstLineEnd === -1 ? cleaned : cleaned.slice(0, firstLineEnd)
-  const delimiter = detectDelimiter(firstLine)
+  const firstNonEmptyLine = cleaned
+    .split(/\r?\n/)
+    .find(line => line.trim().length > 0) ?? ''
+  const delimiter = detectDelimiter(firstNonEmptyLine)
 
   const rows: string[][] = []
   let row: string[] = []
@@ -60,7 +62,8 @@ function parseDelimitedRows(rawText: string): string[][] {
       } else {
         field += ch
       }
-    } else if (ch === '"' && field.length === 0) {
+    } else if (ch === '"' && field.trim().length === 0) {
+      field = ''
       inQuotes = true
     } else if (ch === delimiter) {
       row.push(field)
@@ -128,8 +131,7 @@ export function parseParticipantsCsv(csvText: string): {
       duplicateWarnings.push(`Trùng họ tên & bộ phận: "${fullName}" (${department})`)
     }
 
-    const seq = String(participants.length + 1).padStart(4, '0')
-    const id = `emp-${seq}-${fnv1aHex(`${dedupKey}#${occurrence}`)}`
+    const id = `emp-${fnv1aHex(`${dedupKey}#${occurrence}`)}-${occurrence}`
 
     participants.push({
       id,

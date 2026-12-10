@@ -3,6 +3,7 @@ import {
   checkLoginRateLimit,
   clearLoginFailures,
   recordFailedLogin,
+  resolveSessionSecret,
   verifyPinAndIssueToken,
   verifySessionToken,
 } from '~~/server/utils/sessionAuth'
@@ -53,5 +54,14 @@ describe('sessionAuth HMAC & PIN protection', () => {
 
     // Unblocks after 60s window passes
     expect(checkLoginRateLimit(ip, baseNow + 65_000).allowed).toBe(true)
+  })
+
+  it('fails closed in production when NUXT_SESSION_SECRET is missing and uses ephemeral secret only in non-production', () => {
+    expect(resolveSessionSecret('', 'production')).toBe('')
+    const devSecret1 = resolveSessionSecret('', 'development')
+    const devSecret2 = resolveSessionSecret('', 'development')
+    expect(devSecret1.length).toBeGreaterThanOrEqual(32)
+    expect(devSecret1).toBe(devSecret2)
+    expect(resolveSessionSecret('explicit-prod-secret', 'production')).toBe('explicit-prod-secret')
   })
 })

@@ -5,6 +5,7 @@ import { downloadHistoryCsv } from '~/utils/exportHistoryCsv'
 
 const emit = defineEmits<{
   mutated: []
+  resetStage: []
 }>()
 
 const store = useDrawStore()
@@ -20,7 +21,7 @@ function handleUndo(recordId: string) {
 function handleResetHistory() {
   store.resetDrawHistory()
   confirmResetAll.value = false
-  emit('mutated')
+  emit('resetStage')
 }
 </script>
 

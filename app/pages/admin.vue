@@ -21,6 +21,11 @@ const { remoteSnapshot, sendCommand, notifyStoreMutated } = useStageChannel({
   },
 })
 
+function handleDestructiveStoreReset() {
+  notifyStoreMutated()
+  sendCommand({ type: 'RESET_STAGE' })
+}
+
 async function checkSession() {
   isCheckingSession.value = true
   try {
@@ -40,6 +45,7 @@ async function logout() {
 
 onMounted(() => {
   checkSession()
+  sendCommand({ type: 'REQUEST_SNAPSHOT' })
 })
 </script>
 
@@ -157,14 +163,17 @@ onMounted(() => {
       <SheetSyncPanel
         v-else-if="activeTab === 'roster'"
         @mutated="notifyStoreMutated"
+        @reset-stage="handleDestructiveStoreReset"
       />
       <PrizeConfigPanel
         v-else-if="activeTab === 'prizes'"
         @mutated="notifyStoreMutated"
+        @reset-stage="handleDestructiveStoreReset"
       />
       <HistoryExportPanel
         v-else
         @mutated="notifyStoreMutated"
+        @reset-stage="handleDestructiveStoreReset"
       />
     </div>
   </div>

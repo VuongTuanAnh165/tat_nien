@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import type {
   DrawRecord,
   DrawStatus,
@@ -122,6 +122,13 @@ export const useDrawStore = defineStore(
       }))
     })
 
+    function flushPersistSync() {
+      const pinia = getActivePinia() as unknown as {
+        _s?: Map<string, { $persist?: () => void }>
+      } | null
+      pinia?._s?.get('ancuong-yep-draw')?.$persist?.()
+    }
+
     function clearTransientSpinState() {
       status.value = 'IDLE'
       activeCandidates.value = []
@@ -142,18 +149,21 @@ export const useDrawStore = defineStore(
       duplicateWarnings.value = [...warnings]
       lastSyncedAt.value = syncedAt
       clearTransientSpinState()
+      flushPersistSync()
     }
 
     function toggleDepartmentEligibility(department: string, enabled: boolean) {
       participants.value = participants.value.map(p =>
         p.department === department ? { ...p, enabled } : p,
       )
+      flushPersistSync()
     }
 
     function toggleParticipantEligibility(participantId: string, enabled: boolean) {
       participants.value = participants.value.map(p =>
         p.id === participantId ? { ...p, enabled } : p,
       )
+      flushPersistSync()
     }
 
     function selectRound(roundId: string): boolean {
@@ -166,6 +176,7 @@ export const useDrawStore = defineStore(
       if (!rounds.value.some(r => r.id === roundId)) return false
       clearTransientSpinState()
       currentRoundId.value = roundId
+      flushPersistSync()
       return true
     }
 
@@ -216,6 +227,7 @@ export const useDrawStore = defineStore(
       redrawingCardIndex.value = null
       spinStartedAt.value = nowMs
       status.value = 'SPINNING'
+      flushPersistSync()
       return true
     }
 
@@ -242,8 +254,10 @@ export const useDrawStore = defineStore(
           redrawingCardIndex.value = null
           status.value = 'REVEALED'
         }
+        flushPersistSync()
       } else if (status.value === 'DECELERATING_PERSON') {
         status.value = 'REVEALED'
+        flushPersistSync()
       }
     }
 
@@ -251,6 +265,7 @@ export const useDrawStore = defineStore(
       if (status.value !== 'DEPT_LOCKED') return false
       spinStartedAt.value = nowMs
       status.value = 'SPINNING_PERSON'
+      flushPersistSync()
       return true
     }
 
@@ -292,6 +307,7 @@ export const useDrawStore = defineStore(
       )
       history.value = [...history.value, ...created]
       clearTransientSpinState()
+      flushPersistSync()
       return created
     }
 
@@ -304,6 +320,7 @@ export const useDrawStore = defineStore(
       )
       history.value = [...history.value, ...absentRecords]
       clearTransientSpinState()
+      flushPersistSync()
       return startSpin(nowMs)
     }
 
@@ -343,27 +360,60 @@ export const useDrawStore = defineStore(
       spinStartedAt.value = nowMs
       status.value = 'SPINNING'
       lastError.value = null
+      flushPersistSync()
       return true
     }
 
     function undoHistoryRecord(recordId: string): boolean {
       const beforeLen = history.value.length
       history.value = history.value.filter(r => r.id !== recordId)
+      flushPersistSync()
       return history.value.length < beforeLen
     }
 
     function setTheme(nextTheme: StageTheme) {
       theme.value = nextTheme
+      flushPersistSync()
     }
 
     function toggleMute() {
       isMuted.value = !isMuted.value
+      flushPersistSync()
     }
 
     function updateRounds(nextRounds: PrizeRound[]) {
-      rounds.value = nextRounds.map((r, idx) => ({ ...r, order: idx + 1 }))
+      rounds.value = nextRounds.map((r, idx) => ({
+        ...r,
+        order: idx + 1,
+        quantity: Math.max(1, Math.trunc(Number(r.quantity) || 1)),
+      }))
       if (!rounds.value.some(r => r.id === currentRoundId.value) && rounds.value[0]) {
         currentRoundId.value = rounds.value[0].id
+      }
+      flushPersistSync()
+    }
+
+    function reconcileHydratedSpinState() {
+      if (status.value === 'SPINNING_PERSON' || status.value === 'DECELERATING_PERSON') {
+        if (lockedDepartment.value && activeCandidates.value.length > 0) {
+          status.value = 'DEPT_LOCKED'
+          spinStartedAt.value = 0
+        } else {
+          clearTransientSpinState()
+        }
+      } else if (status.value === 'SPINNING' || status.value === 'DECELERATING') {
+        if (redrawingCardIndex.value !== null && activeCandidates.value.length > 0) {
+          redrawingCardIndex.value = null
+          status.value = 'REVEALED'
+          spinStartedAt.value = 0
+        } else {
+          clearTransientSpinState()
+        }
+      } else if (
+        (status.value === 'REVEALED' || status.value === 'DEPT_LOCKED')
+        && activeCandidates.value.length === 0
+      ) {
+        clearTransientSpinState()
       }
     }
 
@@ -371,12 +421,14 @@ export const useDrawStore = defineStore(
       rounds.value = cloneDefaultRounds()
       currentRoundId.value = DEFAULT_PRIZE_ROUNDS[0]!.id
       clearTransientSpinState()
+      flushPersistSync()
     }
 
     function resetDrawHistory() {
       history.value = []
       currentRoundId.value = sortedRounds.value[0]?.id ?? DEFAULT_PRIZE_ROUNDS[0]!.id
       clearTransientSpinState()
+      flushPersistSync()
     }
 
     return {
@@ -425,6 +477,7 @@ export const useDrawStore = defineStore(
       setTheme,
       toggleMute,
       updateRounds,
+      reconcileHydratedSpinState,
       resetRoundsToDefault,
       resetDrawHistory,
     }
@@ -440,7 +493,17 @@ export const useDrawStore = defineStore(
         'history',
         'theme',
         'isMuted',
+        'status',
+        'activeCandidates',
+        'lockedDepartment',
+        'lockedDepartmentPeers',
+        'departmentsPool',
+        'redrawingCardIndex',
       ],
+      afterHydrate: (ctx) => {
+        const store = ctx.store as unknown as { reconcileHydratedSpinState?: () => void }
+        store.reconcileHydratedSpinState?.()
+      },
     },
   },
 )

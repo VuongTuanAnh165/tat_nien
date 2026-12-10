@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
+import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import type { Participant } from '~~/shared/types/draw'
 import { useDrawStore } from '~/stores/useDrawStore'
+
+function createPersistedTestPinia() {
+  const app = createApp({})
+  const pinia = createPinia()
+  pinia.use(piniaPluginPersistedstate)
+  app.use(pinia)
+  setActivePinia(pinia)
+  return pinia
+}
 
 function createSampleRoster(count = 25): Participant[] {
   const depts = ['BLĐ', 'QC', 'Phòng Kinh doanh', 'Kế toán', 'Kỹ thuật']
@@ -134,5 +145,42 @@ describe('useDrawStore stage FSM & rules', () => {
     store.completeDeceleration()
     expect(store.status).toBe('REVEALED')
     expect(store.activeCandidates[0]?.department).toBe(store.lockedDepartment)
+  })
+
+  it('preserves REVEALED winners across localStorage F5 reload, recovers SPINNING_PERSON to DEPT_LOCKED, and clamps round quantity >= 1', () => {
+    window.localStorage.clear()
+    createPersistedTestPinia()
+
+    const store1 = useDrawStore()
+    store1.setParticipants(createSampleRoster(20))
+    store1.selectRound('round-9-nhat-washer')
+    store1.startSpin(1_000)
+    const announcedWinner = store1.activeCandidates[0]!
+    const announcedDept = store1.lockedDepartment!
+    store1.requestStop(2_200)
+    store1.completeDeceleration()
+    store1.advanceTwoStageToPersonSpin(3_000)
+
+    // Simulate F5 mid-Act-2 (SPINNING_PERSON) -> must recover to DEPT_LOCKED with same winner & dept
+    createPersistedTestPinia()
+    const store2 = useDrawStore()
+    expect(store2.status).toBe('DEPT_LOCKED')
+    expect(store2.lockedDepartment).toBe(announcedDept)
+    expect(store2.activeCandidates[0]?.id).toBe(announcedWinner.id)
+
+    // Complete Act 2 to REVEALED, then simulate F5 before pressing Enter -> winner MUST stay REVEALED!
+    store2.advanceTwoStageToPersonSpin(4_000)
+    store2.requestStop(5_200)
+    store2.completeDeceleration()
+    expect(store2.status).toBe('REVEALED')
+
+    createPersistedTestPinia()
+    const store3 = useDrawStore()
+    expect(store3.status).toBe('REVEALED')
+    expect(store3.activeCandidates[0]?.id).toBe(announcedWinner.id)
+
+    // Clamp invalid 0 quantity in updateRounds
+    store3.updateRounds([{ ...store3.currentRound, quantity: 0 }])
+    expect(store3.currentRound.quantity).toBe(1)
   })
 })

@@ -5,6 +5,7 @@ import { useDrawStore } from '~/stores/useDrawStore'
 
 const emit = defineEmits<{
   mutated: []
+  resetStage: []
 }>()
 
 const store = useDrawStore()
@@ -48,7 +49,7 @@ function handlePrizeImageUpload(index: number, ev: Event) {
 function restoreDefaults() {
   store.resetRoundsToDefault()
   confirmResetDefaults.value = false
-  emit('mutated')
+  emit('resetStage')
   savedNotice.value = 'Đã khôi phục mặc định 9 lượt quay (16 giải An Cường).'
 }
 </script>

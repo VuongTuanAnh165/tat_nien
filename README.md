@@ -41,10 +41,10 @@ npm run build
 1. Đẩy source code lên GitHub / GitLab.
 2. Vào **Vercel Dashboard → Add New Project** → Chọn repository này (Vercel tự nhận diện **Nuxt**).
 3. Khai báo **Environment Variables** trong cài đặt Project trên Vercel (xem mẫu `.env.example`):
-   - `NUXT_GOOGLE_SHEET_ID` = `1UP1LkgVHmw7lWUffQuueVqrMSmHQD6vRGIjoYd1uqkQ`
+   - `NUXT_GOOGLE_SHEET_ID` = `<ID-Google-Sheet-của-công-ty>`
    - `NUXT_GOOGLE_SHEET_GID` = `0`
    - `NUXT_ADMIN_PIN` = *(Mã PIN bảo mật riêng của BTC, ví dụ `8686`)*
-   - `NUXT_SESSION_SECRET` = *(Chuỗi bí mật ngẫu nhiên dài tối thiểu 32 ký tự)*
+   - `NUXT_SESSION_SECRET` = *(Bắt buộc trên Production: Chuỗi bí mật ngẫu nhiên dài tối thiểu 32 ký tự)*
 4. Đảm bảo file Google Sheet có 2 cột tiêu đề `HoTen`, `BoPhan` và bật quyền chia sẻ **"Bất kỳ ai có đường liên kết đều có thể xem" (Anyone with the link → Viewer)**.
 5. Nhấn **Deploy**.
 
