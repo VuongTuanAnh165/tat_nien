@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="crimson"] {
+  --stage-bg-center: #4a0610;
+  --stage-bg-mid: #240206;
+  --stage-bg-edge: #0c0103;
+  --stage-surface: rgba(45, 5, 12, 0.72);
+  --stage-surface-strong: rgba(28, 3, 8, 0.9);
+  --stage-glow: rgba(245, 208, 97, 0.28);
+  --stage-accent-light: #fff0a8;
+  --stage-accent: #f5d061;
+  --stage-accent-deep: #c5941e;
+  --stage-secondary-glow: rgba(220, 38, 38, 0.32);
+}
+
+[data-theme="sapphire"] {
+  --stage-bg-center: #0c2654;
+  --stage-bg-mid: #06132c;
+  --stage-bg-edge: #020611;
+  --stage-surface: rgba(8, 25, 56, 0.74);
+  --stage-surface-strong: rgba(4, 14, 34, 0.92);
+  --stage-glow: rgba(245, 208, 97, 0.26);
+  --stage-accent-light: #fff2b2;
+  --stage-accent: #f5d061;
+  --stage-accent-deep: #c99722;
+  --stage-secondary-glow: rgba(16, 185, 129, 0.24);
+}
+
+html,
+body,
+#__nuxt {
+  height: 100%;
+  margin: 0;
+  background-color: var(--stage-bg-edge);
+  color: #ffffff;
+  font-family: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage-backdrop {
+  background:
+    radial-gradient(ellipse 80% 65% at 50% 38%, var(--stage-bg-center) 0%, var(--stage-bg-mid) 56%, var(--stage-bg-edge) 100%);
+}
+
+.gold-gradient-text {
+  background: linear-gradient(180deg, #fff7cc 0%, #f5d061 48%, #c9961a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gold-border-glow {
+  border-color: rgba(245, 208, 97, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(255, 244, 184, 0.16) inset,
+    0 0 36px var(--stage-glow),
+    0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.slot-mask-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 18%,
+    #000000 35%,
+    #000000 65%,
+    rgba(0, 0, 0, 0.85) 82%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 18%,
+    #000000 35%,
+    #000000 65%,
+    rgba(0, 0, 0, 0.85) 82%,
+    transparent 100%
+  );
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.cursor-none-stage,
+.cursor-none-stage * {
+  cursor: none !important;
+}
