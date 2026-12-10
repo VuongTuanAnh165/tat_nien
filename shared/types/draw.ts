@@ -1,0 +1,51 @@
+export interface Participant {
+  id: string
+  fullName: string
+  department: string
+  enabled: boolean
+}
+
+export type StageMode = 'batch' | 'single' | 'two-stage'
+
+export type StageTheme = 'crimson' | 'sapphire'
+
+export type DrawStatus =
+  | 'IDLE'
+  | 'SPINNING'
+  | 'DECELERATING'
+  | 'DEPT_LOCKED'
+  | 'SPINNING_PERSON'
+  | 'DECELERATING_PERSON'
+  | 'REVEALED'
+
+export interface PrizeRound {
+  id: string
+  order: number
+  tierLabel: string
+  prizeName: string
+  quantity: number
+  unitValue: number
+  imageUrl: string
+  mode: StageMode
+}
+
+export interface DrawRecord {
+  id: string
+  roundId: string
+  tierLabel: string
+  prizeName: string
+  participant: Participant
+  status: 'won' | 'absent'
+  timestamp: number
+}
+
+export type RemoteCommand =
+  | { type: 'SPACE' }
+  | { type: 'CONFIRM' }
+  | { type: 'REJECT_ALL_OR_CURRENT' }
+  | { type: 'REJECT_CARD'; cardIndex: number }
+  | { type: 'SELECT_ROUND'; roundId: string }
+  | { type: 'SET_THEME'; theme: StageTheme }
+  | { type: 'TOGGLE_MUTE' }
+  | { type: 'REQUEST_SNAPSHOT' }
+  | { type: 'RESET_STAGE' }
