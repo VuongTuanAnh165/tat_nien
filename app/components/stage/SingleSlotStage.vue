@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import type { Participant } from '~~/shared/types/draw'
 import { useDrawStore } from '~/stores/useDrawStore'
 import { cryptoRandomInt } from '~/utils/cryptoRandom'
+import StagePrizeBanner from '~/components/stage/StagePrizeBanner.vue'
 
 const props = defineProps<{
   onTick: (velocityRatio: number) => void
@@ -16,12 +17,13 @@ const emit = defineEmits<{
   reject: []
 }>()
 
-const ITEM_HEIGHT = 128
-const TARGET_INDEX = 36
+const ITEM_HEIGHT = 144
+const TARGET_INDEX = 40
 
 const store = useDrawStore()
 const reelRef = ref<HTMLElement | null>(null)
 const stripItems = ref<Participant[]>([])
+const landedIndex = ref<number>(TARGET_INDEX)
 const motionBlurPx = ref(0)
 
 let spinTween: gsap.core.Tween | null = null
@@ -40,40 +42,50 @@ function killAnimations() {
   }
 }
 
-function pickRandomPeer(excludeId?: string): Participant {
+function pickRandomPeer(excludeIds: string[] = []): Participant {
   const pool = store.eligibleParticipants.length > 0
     ? store.eligibleParticipants
     : store.participants
-  const filtered = excludeId && pool.length > 1
-    ? pool.filter(p => p.id !== excludeId)
+  const excludeSet = new Set(excludeIds)
+  const filtered = pool.length > 1
+    ? pool.filter(p => !excludeSet.has(p.id))
     : pool
-  if (filtered.length === 0) {
+  const source = filtered.length > 0 ? filtered : pool
+  if (source.length === 0) {
     return { id: 'empty', fullName: '---', department: '---', enabled: true }
   }
-  return filtered[cryptoRandomInt(filtered.length)]!
+  return source[cryptoRandomInt(source.length)]!
 }
 
-function buildLoopStrip(count = 24): Participant[] {
-  return Array.from({ length: count }, () => pickRandomPeer())
+function buildNonRepeatingStrip(count: number): Participant[] {
+  const list: Participant[] = []
+  let prevId = ''
+  for (let i = 0; i < count; i++) {
+    const next = pickRandomPeer(prevId ? [prevId] : [])
+    list.push(next)
+    prevId = next.id
+  }
+  return list
 }
 
 function startHighSpeedSpin() {
   killAnimations()
-  stripItems.value = buildLoopStrip(24)
+  stripItems.value = buildNonRepeatingStrip(26)
+  landedIndex.value = -1
   loopOffset = 0
   lastTickRow = 0
   motionBlurPx.value = 1.4
 
-  const maxScroll = 12 * ITEM_HEIGHT
+  const maxScroll = 14 * ITEM_HEIGHT
   const step = () => {
-    loopOffset += 36
+    loopOffset += 38
     if (loopOffset >= maxScroll) {
       loopOffset -= maxScroll
     }
     const currentRow = Math.floor(loopOffset / ITEM_HEIGHT)
     if (currentRow !== lastTickRow) {
       lastTickRow = currentRow
-      props.onTick(0.92)
+      props.onTick(0.94)
     }
     if (reelRef.value) {
       gsap.set(reelRef.value, { y: -loopOffset, force3D: true })
@@ -87,20 +99,33 @@ function startHighSpeedSpin() {
 }
 
 function decelerateToWinner() {
+  const currentRow = Math.max(0, Math.floor(loopOffset / ITEM_HEIGHT))
+  const subRowOffset = loopOffset % ITEM_HEIGHT
+  const visibleTop = stripItems.value[currentRow]
+  const visibleMid = stripItems.value[currentRow + 1]
+  const visibleBot = stripItems.value[currentRow + 2]
+
   killAnimations()
   const winner = store.activeCandidates[0]
   if (!winner) return
 
-  // Build 39-item landing strip with winner at TARGET_INDEX (36) and near-miss peers around it
+  // Preserve the currently visible 3 rows at indices 0..2 for a zero-jump velocity handoff
   const landing: Participant[] = []
-  for (let i = 0; i <= TARGET_INDEX + 2; i++) {
+  landing.push(visibleTop ?? pickRandomPeer([winner.id]))
+  landing.push(visibleMid ?? pickRandomPeer([winner.id, landing[0]!.id]))
+  landing.push(visibleBot ?? pickRandomPeer([winner.id, landing[1]!.id]))
+
+  for (let i = 3; i <= TARGET_INDEX + 2; i++) {
     if (i === TARGET_INDEX) {
       landing.push(winner)
     } else {
-      landing.push(pickRandomPeer(winner.id))
+      const prevId = landing[i - 1]?.id ?? ''
+      const forbid = i === TARGET_INDEX - 1 ? [prevId, winner.id] : [prevId, winner.id]
+      landing.push(pickRandomPeer(forbid))
     }
   }
   stripItems.value = landing
+  landedIndex.value = TARGET_INDEX
 
   if (!reelRef.value) {
     store.completeDeceleration()
@@ -108,19 +133,20 @@ function decelerateToWinner() {
     return
   }
 
+  const startY = -subRowOffset
   const targetY = -((TARGET_INDEX - 1) * ITEM_HEIGHT)
-  const proxy = { y: 0 }
+  const proxy = { y: startY }
   lastTickRow = 0
-  gsap.set(reelRef.value, { y: 0, force3D: true })
+  gsap.set(reelRef.value, { y: startY, force3D: true })
 
   spinTween = gsap.to(proxy, {
     y: targetY,
-    duration: 3.6,
+    duration: 4.1,
     ease: 'power4.out',
     onUpdate: () => {
       const progress = spinTween ? spinTween.progress() : 1
-      const velocityRatio = Math.max(0.08, 1 - progress)
-      motionBlurPx.value = progress < 0.55 ? (1 - progress) * 1.5 : 0
+      const velocityRatio = Math.max(0.06, 1 - progress)
+      motionBlurPx.value = progress < 0.5 ? (1 - progress) * 1.5 : 0
 
       const row = Math.floor(Math.abs(proxy.y) / ITEM_HEIGHT)
       if (row !== lastTickRow) {
@@ -151,7 +177,8 @@ watch(
       motionBlurPx.value = 0
       const winner = store.activeCandidates[0]
       if (winner && stripItems.value.length === 0) {
-        stripItems.value = [pickRandomPeer(winner.id), winner, pickRandomPeer(winner.id)]
+        stripItems.value = [pickRandomPeer([winner.id]), winner, pickRandomPeer([winner.id])]
+        landedIndex.value = 1
         if (reelRef.value) {
           gsap.set(reelRef.value, { y: 0, force3D: true })
         }
@@ -167,35 +194,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="w-full max-w-5xl mx-auto px-6 py-2 flex flex-col items-center space-y-6">
-    <!-- Docked Prize Pill -->
-    <div
-      class="px-5 py-2.5 rounded-2xl bg-black/45 border border-amber-300/40 backdrop-blur-md flex items-center gap-4 shadow-lg"
-    >
-      <div class="w-12 h-12 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
-        <img :src="store.currentRound.imageUrl" :alt="store.currentRound.prizeName" class="max-h-full max-w-full object-contain" />
-      </div>
-      <div>
-        <p class="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-          {{ store.currentRound.tierLabel }}
-        </p>
-        <h2 class="text-xl md:text-2xl font-black text-white">
-          {{ store.currentRound.prizeName }}
-        </h2>
-      </div>
-    </div>
+  <section class="w-full max-w-6xl mx-auto px-6 xl:px-10 py-2 flex flex-col items-center space-y-6">
+    <StagePrizeBanner />
 
-    <!-- 3-Row Vertical 3D Slot Machine Viewport (3 * 128px = 384px) -->
+    <!-- 3-Row Vertical Slot Machine Viewport (3 * 144px = 432px) -->
     <div
-      class="relative w-full rounded-3xl bg-black/60 border-2 border-amber-300/45 shadow-[0_24px_72px_rgba(0,0,0,0.75)] overflow-hidden"
-      style="height: 384px"
+      class="relative w-full rounded-3xl bg-black/65 border-2 border-amber-300/50 shadow-[0_28px_80px_rgba(0,0,0,0.8)] overflow-hidden"
+      style="height: 432px"
     >
-      <!-- Center Target Highlight Window (Row 1: top 128px, height 128px) -->
+      <!-- Center Target Highlight Window (Row 1: top 144px, height 144px) -->
       <div
-        class="absolute inset-x-3 top-[128px] h-[128px] rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-400/15 via-amber-300/22 to-amber-400/15 gold-border-glow pointer-events-none z-10 flex items-center justify-between px-4"
+        class="absolute inset-x-3 top-[144px] h-[144px] rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-400/18 via-amber-300/24 to-amber-400/18 gold-border-glow pointer-events-none z-10 flex items-center justify-between px-5 transition-all duration-500"
+        :class="store.status === 'REVEALED' ? 'animate-winner-flash' : ''"
       >
-        <span class="text-amber-300 text-2xl font-black drop-shadow">▶</span>
-        <span class="text-amber-300 text-2xl font-black drop-shadow">◀</span>
+        <span class="text-amber-300 text-2xl md:text-3xl font-black drop-shadow">▶</span>
+        <span
+          v-if="store.status === 'REVEALED'"
+          class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 text-xs font-black tracking-[0.18em] uppercase shadow-lg border border-white whitespace-nowrap"
+        >
+          ★ CHÚC MỪNG TRÚNG GIẢI ★
+        </span>
+        <span class="text-amber-300 text-2xl md:text-3xl font-black drop-shadow">◀</span>
       </div>
 
       <!-- Scrolling Reel Strip -->
@@ -208,19 +227,26 @@ onBeforeUnmount(() => {
           <div
             v-for="(item, idx) in stripItems"
             :key="`${item.id}-${idx}`"
-            class="w-full h-[128px] px-12 flex flex-col items-center justify-center text-center select-none"
+            class="w-full h-[144px] px-12 md:px-16 flex flex-col items-center justify-center text-center select-none transition-all duration-500"
+            :class="
+              store.status === 'REVEALED'
+                ? idx === landedIndex
+                  ? 'opacity-100 scale-[1.03]'
+                  : 'opacity-20 scale-90 blur-[1px]'
+                : 'opacity-100'
+            "
           >
             <p
-              class="text-3xl sm:text-4xl xl:text-6xl font-black tracking-tight truncate max-w-full"
+              class="text-3xl sm:text-4xl xl:text-[54px] font-black tracking-tight vi-display-safe max-w-full truncate"
               :class="
-                store.status === 'REVEALED' && item.id === store.activeCandidates[0]?.id
-                  ? 'gold-gradient-text scale-105 transition-transform duration-300'
+                store.status === 'REVEALED' && idx === landedIndex
+                  ? 'gold-gradient-text'
                   : 'text-white'
               "
             >
               {{ item.fullName }}
             </p>
-            <span class="mt-1.5 text-sm md:text-lg font-bold uppercase tracking-widest text-amber-200/90">
+            <span class="mt-1.5 text-sm md:text-base font-extrabold uppercase tracking-[0.18em] text-amber-200/90">
               {{ item.department }}
             </span>
           </div>
@@ -233,7 +259,7 @@ onBeforeUnmount(() => {
       <button
         v-if="store.status === 'SPINNING'"
         type="button"
-        class="px-9 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-amber-400 to-yellow-300 text-stone-950 font-black text-xl tracking-wider uppercase shadow-[0_0_36px_rgba(245,208,97,0.55)] hover:brightness-105 transition cursor-pointer"
+        class="btn-gold-shimmer whitespace-nowrap px-10 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-amber-400 to-yellow-300 text-stone-950 font-black text-xl tracking-wider uppercase shadow-[0_0_40px_rgba(245,208,97,0.6)] hover:brightness-105 transition cursor-pointer"
         @click="emit('stop')"
       >
         CHỐT NGƯỜI MAY MẮN (SPACE)
@@ -241,7 +267,7 @@ onBeforeUnmount(() => {
 
       <p
         v-else-if="store.status === 'DECELERATING'"
-        class="text-lg md:text-xl font-bold tracking-widest uppercase text-amber-300 animate-pulse"
+        class="text-lg md:text-2xl font-extrabold tracking-widest uppercase text-amber-300 animate-pulse"
       >
         Đang tìm chủ nhân may mắn...
       </p>
@@ -249,14 +275,14 @@ onBeforeUnmount(() => {
       <template v-else-if="store.status === 'REVEALED'">
         <button
           type="button"
-          class="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-lg tracking-wide shadow-[0_0_32px_rgba(245,208,97,0.5)] hover:brightness-105 transition cursor-pointer"
+          class="btn-gold-shimmer whitespace-nowrap px-9 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-lg md:text-xl tracking-wide shadow-[0_0_36px_rgba(245,208,97,0.55)] hover:brightness-105 transition cursor-pointer"
           @click="emit('confirm')"
         >
           XÁC NHẬN TRAO GIẢI (ENTER)
         </button>
         <button
           type="button"
-          class="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-red-500/30 border border-white/20 hover:border-red-300/50 text-white font-bold text-base transition cursor-pointer"
+          class="whitespace-nowrap px-6 py-4 rounded-2xl bg-white/10 hover:bg-red-500/30 border border-white/20 hover:border-red-300/50 text-white font-bold text-base transition cursor-pointer"
           @click="emit('reject')"
         >
           Vắng mặt • Quay lại (R)

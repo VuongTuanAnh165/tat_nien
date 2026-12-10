@@ -28,6 +28,7 @@ export const useDrawStore = defineStore(
     const history = ref<DrawRecord[]>([])
     const theme = ref<StageTheme>('crimson')
     const isMuted = ref<boolean>(false)
+    const soundVolume = ref<number>(1.25)
 
     // Transient stage animation state (resets cleanly to IDLE on F5)
     const status = ref<DrawStatus>('IDLE')
@@ -381,6 +382,12 @@ export const useDrawStore = defineStore(
       flushPersistSync()
     }
 
+    function setSoundVolume(nextVolume: number) {
+      const clamped = Math.max(0, Math.min(1.5, Number(nextVolume) || 0))
+      soundVolume.value = Math.round(clamped * 100) / 100
+      flushPersistSync()
+    }
+
     function updateRounds(nextRounds: PrizeRound[]) {
       rounds.value = nextRounds.map((r, idx) => ({
         ...r,
@@ -460,6 +467,7 @@ export const useDrawStore = defineStore(
       history,
       theme,
       isMuted,
+      soundVolume,
       status,
       activeCandidates,
       lockedDepartment,
@@ -494,6 +502,7 @@ export const useDrawStore = defineStore(
       undoHistoryRecord,
       setTheme,
       toggleMute,
+      setSoundVolume,
       updateRounds,
       reconcileHydratedSpinState,
       resetRoundsToDefault,
@@ -511,6 +520,7 @@ export const useDrawStore = defineStore(
         'history',
         'theme',
         'isMuted',
+        'soundVolume',
         'status',
         'activeCandidates',
         'lockedDepartment',

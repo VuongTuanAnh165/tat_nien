@@ -4,6 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useDrawStore } from '~/stores/useDrawStore'
 import StageHeader from '~/components/stage/StageHeader.vue'
 import PrizeShowcase from '~/components/stage/PrizeShowcase.vue'
+import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
+import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
+import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
 import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
 
 describe('Stage LED presentation components', () => {
@@ -56,5 +59,68 @@ describe('Stage LED presentation components', () => {
 
     expect(director.text()).toContain('Máy giặt cao cấp')
     expect(director.text()).toContain('Không còn ứng viên dự phòng nào để quay bù thẻ này.')
+  })
+
+  it('renders SingleSlotStage, BatchDrawStage, and GrandFinaleStage cleanly with vi-display-safe and soundVolume clamping', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+
+    store.setParticipants([
+      { id: 'p1', fullName: 'Trần Quỳnh Giang', department: 'QC', enabled: true },
+      { id: 'p2', fullName: 'Hoàng Văn Lượng', department: 'Năng suất 1', enabled: true },
+      { id: 'p3', fullName: 'Lý Thị Ngọc Huyền', department: 'Kế toán', enabled: true },
+      { id: 'p4', fullName: 'Nguyễn Văn Tiển', department: 'Kỹ thuật', enabled: true },
+    ])
+
+    store.setSoundVolume(2.5)
+    expect(store.soundVolume).toBe(1.5)
+    store.setSoundVolume(-1)
+    expect(store.soundVolume).toBe(0)
+    store.setSoundVolume(1.25)
+
+    // Batch mode
+    store.selectRound('round-1-kk-glass')
+    store.startSpin(1_000)
+    const batch = mount(BatchDrawStage, {
+      props: { onCardLocked: () => {}, onBatchComplete: () => {} },
+      global: { plugins: [pinia] },
+    })
+    expect(batch.text()).toContain('Bộ cốc bình thuỷ tinh')
+    expect(batch.find('.vi-display-safe').exists()).toBe(true)
+
+    // Single mode revealed
+    store.clearTransientSpinState()
+    store.selectRound('round-4-ba-hotpot')
+    store.startSpin(2_000)
+    store.requestStop(3_200)
+    store.completeDeceleration()
+    const single = mount(SingleSlotStage, {
+      props: { onTick: () => {}, onRevealed: () => {} },
+      global: { plugins: [pinia] },
+    })
+    expect(single.text()).toContain('CHÚC MỪNG TRÚNG GIẢI')
+    expect(single.find('.vi-display-safe').exists()).toBe(true)
+
+    // Two-stage Finale revealed
+    store.clearTransientSpinState()
+    store.selectRound('round-9-nhat-washer')
+    store.startSpin(4_000)
+    store.requestStop(5_200)
+    store.completeDeceleration()
+    store.advanceTwoStageToPersonSpin(6_000)
+    store.requestStop(7_200)
+    store.completeDeceleration()
+    const finale = mount(GrandFinaleStage, {
+      props: {
+        onTick: () => {},
+        onDepartmentLocked: () => {},
+        onStartPersonSpin: () => {},
+        onFinaleRevealed: () => {},
+      },
+      global: { plugins: [pinia] },
+    })
+    expect(finale.text()).toContain('VINH DANH CHỦ NHÂN')
+    expect(finale.text()).toContain('Máy giặt cao cấp')
   })
 })

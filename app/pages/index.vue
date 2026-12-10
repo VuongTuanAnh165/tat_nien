@@ -13,7 +13,7 @@ import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
 
 const store = useDrawStore()
-const sound = useSoundEngine(() => store.isMuted)
+const sound = useSoundEngine(() => store.isMuted, () => store.soundVolume)
 const confetti = useConfetti()
 
 function emitSnapshot() {
@@ -122,6 +122,12 @@ function handleRemoteCommand(cmd: RemoteCommand) {
       store.toggleMute()
       if (store.isMuted) sound.stopAllSounds()
       break
+    case 'SET_VOLUME':
+      store.setSoundVolume(cmd.volume)
+      break
+    case 'TEST_SOUND':
+      sound.playTestSound()
+      break
     case 'REQUEST_SNAPSHOT':
       emitSnapshot()
       break
@@ -223,6 +229,9 @@ function onFinaleRevealed() {
     class="relative min-h-screen w-full stage-backdrop overflow-hidden flex flex-col justify-between"
     :class="{ 'cursor-none-stage': isCursorHidden && store.status !== 'IDLE' }"
   >
+    <!-- Overhead Stage Light Beams -->
+    <div class="pointer-events-none absolute inset-0 stage-beams" />
+
     <!-- Ambient Golden Radial Spotlight -->
     <div
       class="pointer-events-none absolute inset-0 transition-opacity duration-700"
@@ -283,13 +292,18 @@ function onFinaleRevealed() {
 
     <!-- Discreet Hotkey Footer -->
     <footer
-      class="z-10 px-6 pb-3 pt-1 flex items-center justify-between text-[11px] text-white/35 select-none transition-opacity duration-500"
+      class="z-10 px-6 xl:px-10 pb-3.5 pt-1 flex items-center justify-between text-xs text-white/50 select-none transition-opacity duration-500"
       :class="store.status === 'IDLE' || store.status === 'REVEALED' ? 'opacity-100' : 'opacity-0'"
     >
-      <span>AN CƯỜNG BUILDING MATERIALS • YEAR END PARTY</span>
-      <span class="hidden md:inline">
-        Phím tắt: [Space] Quay/Dừng • [Enter] Xác nhận • [R / 1-4] Vắng mặt • [←/→] Chuyển giải • [F] Toàn màn hình • [M] Âm thanh
-      </span>
+      <span class="font-semibold tracking-wider text-amber-200/60">AN CƯỜNG BUILDING MATERIALS • YEAR END PARTY</span>
+      <div class="hidden lg:flex items-center gap-3">
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">Space</kbd> Quay/Dừng</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">Enter</kbd> Xác nhận</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">R</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">1-4</kbd> Vắng mặt</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">←/→</kbd> Đổi giải</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">F</kbd> Toàn màn hình</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">M</kbd> Âm thanh</span>
+      </div>
     </footer>
   </main>
 </template>

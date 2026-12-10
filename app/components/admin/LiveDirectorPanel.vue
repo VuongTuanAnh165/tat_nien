@@ -66,6 +66,16 @@ function toggleStageMute() {
   store.toggleMute()
   emit('command', { type: 'TOGGLE_MUTE' })
 }
+
+function updateVolume(ev: Event) {
+  const val = Number((ev.target as HTMLInputElement).value)
+  store.setSoundVolume(val)
+  emit('command', { type: 'SET_VOLUME', volume: val })
+}
+
+function testStageSpeaker() {
+  emit('command', { type: 'TEST_SOUND' })
+}
 </script>
 
 <template>
@@ -220,27 +230,52 @@ function toggleStageMute() {
           </div>
         </div>
 
-        <div class="pt-1 flex items-center justify-between p-3.5 rounded-xl bg-black/45 border border-white/10">
-          <div>
-            <p class="font-bold text-sm text-white">
-              Âm thanh hiệu ứng sân khấu
-            </p>
-            <p class="text-xs text-white/60">
-              Nhạc vòng quay, tiếng lạch cạch, trống dồn & kèn chiến thắng
-            </p>
+        <div class="pt-1 space-y-3 p-3.5 rounded-xl bg-black/45 border border-white/10">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="font-bold text-sm text-white">
+                Âm thanh hiệu ứng sân khấu
+              </p>
+              <p class="text-xs text-white/60">
+                Nhạc vòng quay, tiếng lạch cạch, trống dồn & kèn chiến thắng
+              </p>
+            </div>
+            <button
+              type="button"
+              class="px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider transition cursor-pointer shrink-0"
+              :class="
+                store.isMuted
+                  ? 'bg-red-500/30 border border-red-400 text-red-200'
+                  : 'bg-emerald-500/25 border border-emerald-400 text-emerald-200'
+              "
+              @click="toggleStageMute"
+            >
+              {{ store.isMuted ? 'Đang Tắt Tiếng' : 'Đang Bật Tiếng' }}
+            </button>
           </div>
-          <button
-            type="button"
-            class="px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider transition cursor-pointer"
-            :class="
-              store.isMuted
-                ? 'bg-red-500/30 border border-red-400 text-red-200'
-                : 'bg-emerald-500/25 border border-emerald-400 text-emerald-200'
-            "
-            @click="toggleStageMute"
-          >
-            {{ store.isMuted ? 'Đang Tắt Tiếng' : 'Đang Bật Tiếng' }}
-          </button>
+
+          <div class="flex items-center gap-3 pt-1 border-t border-white/10">
+            <label for="stage-volume" class="text-xs font-bold text-amber-200 whitespace-nowrap">
+              Độ to: {{ Math.round(store.soundVolume * 100) }}%
+            </label>
+            <input
+              id="stage-volume"
+              type="range"
+              min="0.2"
+              max="1.5"
+              step="0.05"
+              :value="store.soundVolume"
+              class="flex-1 accent-amber-400 cursor-pointer"
+              @input="updateVolume"
+            />
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/50 text-amber-200 text-xs font-bold uppercase cursor-pointer shrink-0"
+              @click="testStageSpeaker"
+            >
+              Test Loa
+            </button>
+          </div>
         </div>
 
         <div class="p-3.5 rounded-xl bg-black/35 border border-white/10 text-xs text-white/70 space-y-1">

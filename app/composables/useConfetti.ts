@@ -1,7 +1,7 @@
 import { onBeforeUnmount } from 'vue'
 import confetti from 'canvas-confetti'
 
-const GALA_COLORS = ['#FFF3B0', '#F5D061', '#D4AF37', '#EF4444', '#FFFFFF', '#34D399']
+const GALA_COLORS = ['#FFF5B8', '#F5D061', '#D4AF37', '#EF4444', '#FFFFFF', '#34D399']
 
 export function useConfetti() {
   let launcher: confetti.CreateTypes | null = null
@@ -31,12 +31,36 @@ export function useConfetti() {
     clearScheduled()
 
     fire({
-      particleCount: 85,
-      spread: 80,
-      startVelocity: 45,
-      origin: { x: 0.5, y: 0.72 },
+      particleCount: 95,
+      spread: 95,
+      startVelocity: 50,
+      scalar: 1.15,
+      origin: { x: 0.5, y: 0.68 },
       colors: GALA_COLORS,
     })
+
+    timers.push(
+      setTimeout(() => {
+        fire({
+          particleCount: 65,
+          angle: 62,
+          spread: 60,
+          startVelocity: 54,
+          scalar: 1.12,
+          origin: { x: 0.04, y: 0.78 },
+          colors: GALA_COLORS,
+        })
+        fire({
+          particleCount: 65,
+          angle: 118,
+          spread: 60,
+          startVelocity: 54,
+          scalar: 1.12,
+          origin: { x: 0.96, y: 0.78 },
+          colors: GALA_COLORS,
+        })
+      }, 280),
+    )
   }
 
   function fireSingleConfetti() {
@@ -44,34 +68,54 @@ export function useConfetti() {
     if (!fire) return
     clearScheduled()
 
-    fire({
-      particleCount: 70,
-      angle: 60,
-      spread: 58,
-      startVelocity: 52,
-      origin: { x: 0.05, y: 0.75 },
-      colors: GALA_COLORS,
-    })
-    fire({
-      particleCount: 70,
-      angle: 120,
-      spread: 58,
-      startVelocity: 52,
-      origin: { x: 0.95, y: 0.75 },
-      colors: GALA_COLORS,
-    })
+    const fireWings = (count: number, velocity: number) => {
+      fire({
+        particleCount: count,
+        angle: 60,
+        spread: 64,
+        startVelocity: velocity,
+        scalar: 1.18,
+        origin: { x: 0.04, y: 0.76 },
+        colors: GALA_COLORS,
+      })
+      fire({
+        particleCount: count,
+        angle: 120,
+        spread: 64,
+        startVelocity: velocity,
+        scalar: 1.18,
+        origin: { x: 0.96, y: 0.76 },
+        colors: GALA_COLORS,
+      })
+    }
+
+    fireWings(80, 56)
+    timers.push(setTimeout(() => fireWings(65, 60), 420))
+    timers.push(
+      setTimeout(() => {
+        fire({
+          particleCount: 80,
+          spread: 115,
+          startVelocity: 38,
+          gravity: 0.75,
+          scalar: 1.1,
+          origin: { x: 0.5, y: 0.38 },
+          colors: GALA_COLORS,
+        })
+      }, 260),
+    )
   }
 
   function fireDepartmentLockBurst() {
     const fire = getLauncher()
     if (!fire) return
     fire({
-      particleCount: 55,
-      spread: 100,
-      startVelocity: 35,
-      scalar: 1.1,
+      particleCount: 75,
+      spread: 115,
+      startVelocity: 40,
+      scalar: 1.18,
       origin: { x: 0.5, y: 0.52 },
-      colors: ['#FFF3B0', '#F5D061', '#D4AF37', '#FFFFFF'],
+      colors: ['#FFF5B8', '#F5D061', '#D4AF37', '#FFFFFF'],
     })
   }
 
@@ -80,25 +124,25 @@ export function useConfetti() {
     if (!fire) return
     clearScheduled()
 
-    const waves = [0, 380, 820, 1350, 1950, 2600]
+    const waves = [0, 350, 760, 1250, 1850, 2500, 3250]
     for (const delay of waves) {
       timers.push(
         setTimeout(() => {
           fire({
-            particleCount: 65,
+            particleCount: 75,
             angle: 62,
-            spread: 62,
-            startVelocity: 58,
-            scalar: 1.18,
+            spread: 68,
+            startVelocity: 62,
+            scalar: 1.25,
             origin: { x: 0.02, y: 0.8 },
             colors: GALA_COLORS,
           })
           fire({
-            particleCount: 65,
+            particleCount: 75,
             angle: 118,
-            spread: 62,
-            startVelocity: 58,
-            scalar: 1.18,
+            spread: 68,
+            startVelocity: 62,
+            scalar: 1.25,
             origin: { x: 0.98, y: 0.8 },
             colors: GALA_COLORS,
           })
@@ -106,18 +150,21 @@ export function useConfetti() {
       )
     }
 
-    timers.push(
-      setTimeout(() => {
-        fire({
-          particleCount: 130,
-          spread: 130,
-          startVelocity: 48,
-          scalar: 1.25,
-          origin: { x: 0.5, y: 0.45 },
-          colors: GALA_COLORS,
-        })
-      }, 480),
-    )
+    for (const [delay, y] of [[420, 0.42], [1500, 0.34], [2750, 0.4]] as const) {
+      timers.push(
+        setTimeout(() => {
+          fire({
+            particleCount: 140,
+            spread: 145,
+            startVelocity: 50,
+            gravity: 0.78,
+            scalar: 1.32,
+            origin: { x: 0.5, y },
+            colors: GALA_COLORS,
+          })
+        }, delay),
+      )
+    }
   }
 
   function clearConfetti() {

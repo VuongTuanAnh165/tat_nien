@@ -47,5 +47,7 @@ export type RemoteCommand =
   | { type: 'SELECT_ROUND'; roundId: string }
   | { type: 'SET_THEME'; theme: StageTheme }
   | { type: 'TOGGLE_MUTE' }
+  | { type: 'SET_VOLUME'; volume: number }
+  | { type: 'TEST_SOUND' }
   | { type: 'REQUEST_SNAPSHOT' }
   | { type: 'RESET_STAGE' }

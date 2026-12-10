@@ -1,30 +1,31 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 :root,
 [data-theme="crimson"] {
-  --stage-bg-center: #4a0610;
-  --stage-bg-mid: #240206;
+  --stage-bg-center: #580814;
+  --stage-bg-mid: #270208;
   --stage-bg-edge: #0c0103;
-  --stage-surface: rgba(45, 5, 12, 0.72);
-  --stage-surface-strong: rgba(28, 3, 8, 0.9);
-  --stage-glow: rgba(245, 208, 97, 0.28);
-  --stage-accent-light: #fff0a8;
+  --stage-surface: rgba(45, 5, 12, 0.76);
+  --stage-surface-strong: rgba(28, 3, 8, 0.92);
+  --stage-glow: rgba(245, 208, 97, 0.34);
+  --stage-accent-light: #fff3b8;
   --stage-accent: #f5d061;
   --stage-accent-deep: #c5941e;
-  --stage-secondary-glow: rgba(220, 38, 38, 0.32);
+  --stage-secondary-glow: rgba(220, 38, 38, 0.36);
 }
 
 [data-theme="sapphire"] {
-  --stage-bg-center: #0c2654;
-  --stage-bg-mid: #06132c;
+  --stage-bg-center: #10326b;
+  --stage-bg-mid: #061533;
   --stage-bg-edge: #020611;
-  --stage-surface: rgba(8, 25, 56, 0.74);
+  --stage-surface: rgba(8, 25, 56, 0.78);
   --stage-surface-strong: rgba(4, 14, 34, 0.92);
-  --stage-glow: rgba(245, 208, 97, 0.26);
-  --stage-accent-light: #fff2b2;
+  --stage-glow: rgba(245, 208, 97, 0.32);
+  --stage-accent-light: #fff3b8;
   --stage-accent: #f5d061;
   --stage-accent-deep: #c99722;
-  --stage-secondary-glow: rgba(16, 185, 129, 0.24);
+  --stage-secondary-glow: rgba(16, 185, 129, 0.28);
 }
 
 html,
@@ -34,28 +35,54 @@ body,
   margin: 0;
   background-color: var(--stage-bg-edge);
   color: #ffffff;
-  font-family: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .stage-backdrop {
   background:
-    radial-gradient(ellipse 80% 65% at 50% 38%, var(--stage-bg-center) 0%, var(--stage-bg-mid) 56%, var(--stage-bg-edge) 100%);
+    radial-gradient(ellipse 85% 68% at 50% 40%, var(--stage-bg-center) 0%, var(--stage-bg-mid) 56%, var(--stage-bg-edge) 100%);
+}
+
+/* Subtle dual overhead stage beams */
+.stage-beams {
+  background:
+    conic-gradient(from 155deg at 18% -8%, transparent 0deg, rgba(245, 208, 97, 0.08) 18deg, transparent 36deg),
+    conic-gradient(from 175deg at 82% -8%, transparent 0deg, rgba(245, 208, 97, 0.08) 18deg, transparent 36deg);
+}
+
+/* Rotating golden sunburst behind prize & champion trophy */
+.stage-sunburst {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(245, 208, 97, 0.14) 0deg 10deg,
+    transparent 10deg 24deg
+  );
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 50%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 50%, transparent 72%);
 }
 
 .gold-gradient-text {
-  background: linear-gradient(180deg, #fff7cc 0%, #f5d061 48%, #c9961a 100%);
+  background: linear-gradient(180deg, #fffbe0 0%, #f7d56b 46%, #c89216 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
+/* Ensure Vietnamese diacritics (ể, ắ, ộ) and descenders (g, y, ị, ợ, Q) never clip */
+.vi-display-safe {
+  line-height: 1.28;
+  padding-top: 0.08em;
+  padding-bottom: 0.14em;
+}
+
 .gold-border-glow {
-  border-color: rgba(245, 208, 97, 0.55);
+  border-color: rgba(245, 208, 97, 0.65);
   box-shadow:
-    0 0 0 1px rgba(255, 244, 184, 0.16) inset,
-    0 0 36px var(--stage-glow),
-    0 18px 48px rgba(0, 0, 0, 0.55);
+    0 0 0 1px rgba(255, 244, 184, 0.22) inset,
+    0 0 42px var(--stage-glow),
+    0 20px 52px rgba(0, 0, 0, 0.6);
 }
 
 .slot-mask-fade {
@@ -79,6 +106,36 @@ body,
   );
 }
 
+/* Luminous diagonal sweep across primary gold CTA buttons */
+.btn-gold-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-gold-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%) skewX(-22deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  animation: shimmerSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes shimmerSweep {
+  0%, 55% {
+    transform: translateX(-130%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(150%) skewX(-22deg);
+  }
+}
+
 @keyframes floatSlow {
   0%, 100% {
     transform: translate3d(0, 0, 0);
@@ -88,14 +145,32 @@ body,
   }
 }
 
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes pulseRing {
   0% {
     transform: scale(0.96);
-    opacity: 0.75;
+    opacity: 0.78;
   }
   100% {
-    transform: scale(1.12);
+    transform: scale(1.16);
     opacity: 0;
+  }
+}
+
+@keyframes winnerFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 244, 184, 0.9), 0 0 80px rgba(245, 208, 97, 0.85);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(255, 244, 184, 0.22) inset, 0 0 42px var(--stage-glow), 0 20px 52px rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -104,11 +179,29 @@ body,
   will-change: transform;
 }
 
+.animate-spin-slow {
+  animation: spinSlow 28s linear infinite;
+  will-change: transform;
+}
+
 .animate-pulse-ring {
-  animation: pulseRing 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: pulseRing 1.7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-winner-flash {
+  animation: winnerFlash 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .cursor-none-stage,
 .cursor-none-stage * {
   cursor: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-spin-slow,
+  .animate-pulse-ring,
+  .btn-gold-shimmer::after {
+    animation: none !important;
+  }
 }
