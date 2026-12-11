@@ -1,7 +1,8 @@
 import { onBeforeUnmount } from 'vue'
 import confetti from 'canvas-confetti'
 
-const GALA_COLORS = ['#FFF5B8', '#F5D061', '#D4AF37', '#EF4444', '#FFFFFF', '#34D399']
+// Gold / ivory / white only: red vanishes on the crimson stage, green clashes with it
+const GALA_COLORS = ['#FFF7D1', '#F5D061', '#D4AF37', '#B8860B', '#FFFFFF']
 
 export function useConfetti() {
   let launcher: confetti.CreateTypes | null = null
@@ -115,7 +116,7 @@ export function useConfetti() {
       startVelocity: 40,
       scalar: 1.18,
       origin: { x: 0.5, y: 0.52 },
-      colors: ['#FFF5B8', '#F5D061', '#D4AF37', '#FFFFFF'],
+      colors: GALA_COLORS,
     })
   }
 
