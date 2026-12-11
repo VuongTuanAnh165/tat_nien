@@ -323,8 +323,10 @@ describe('Stage LED presentation components', () => {
       store.startSpin(1_000)
       store.requestStop(2_200)
       store.completeDeceleration()
+      // The stage tells the sound which drop is the last one: the music comes back after every other one
+      const drops: boolean[] = []
       const top5 = mount(Top5FinaleStage, {
-        props: { onEliminateStep: () => {}, onFinaleRevealed: () => {}, eliminateSignal: 0 },
+        props: { onEliminateStep: () => {}, onEliminateDrop: (isLast: boolean) => drops.push(isLast), onFinaleRevealed: () => {}, eliminateSignal: 0 },
         global: { plugins: [pinia] },
       })
       const stopped = () => top5.findAll('article').filter(a => a.text().includes('Dừng bước')).length
@@ -351,6 +353,7 @@ describe('Stage LED presentation components', () => {
       vi.advanceTimersByTime(10_000)
       await nextTick()
       expect(store.status).toBe('REVEALED')
+      expect(drops).toEqual([false, false, false, true])
       const firstChampion = store.activeCandidates[0]!
       expect(top5.text()).toContain('VINH DANH NHÀ VÔ ĐỊCH')
 

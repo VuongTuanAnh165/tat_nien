@@ -12,7 +12,7 @@ import WinnerReveal from '~/components/stage/WinnerReveal.vue'
 
 const props = defineProps<{
   onEliminateStep: (isFinalDuel: boolean) => void
-  onEliminateDrop?: () => void
+  onEliminateDrop?: (isLast: boolean) => void
   onFinaleRevealed: () => void
   /** Bumped by the operator (Space) during TOP5_ELIMINATING: eliminate the next finalist */
   eliminateSignal?: number
@@ -134,7 +134,7 @@ function eliminateNext() {
     if (token !== runId) return
     eliminatedSet.value = new Set([...eliminatedSet.value, loser.id])
     spotlightId.value = null
-    if (props.onEliminateDrop) props.onEliminateDrop()
+    if (props.onEliminateDrop) props.onEliminateDrop(losersQueue.length === 0)
     else props.onEliminateStep(true)
   })
   schedule(at + 1100, () => {

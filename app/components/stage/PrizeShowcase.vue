@@ -4,10 +4,6 @@ import { useDrawStore } from '~/stores/useDrawStore'
 
 const store = useDrawStore()
 
-const formattedValue = computed(() =>
-  new Intl.NumberFormat('vi-VN').format(store.currentRound.unitValue),
-)
-
 const roundWinners = computed(() =>
   store.history.filter(
     r => r.roundId === store.currentRound.id && r.status === 'won',
@@ -66,10 +62,6 @@ const spotlightPerson = computed(() => {
         </div>
 
         <dl v-if="!store.isRoundCompleted" class="flex flex-col gap-[2vh] min-w-0">
-          <div>
-            <dt class="label-caps">Trị giá</dt>
-            <dd class="font-extrabold text-amber-200 tabular-nums" style="font-size: var(--fs-title)">{{ formattedValue }}đ</dd>
-          </div>
           <div>
             <dt class="label-caps">Còn lại</dt>
             <dd class="font-extrabold text-white tabular-nums" style="font-size: var(--fs-title)">
