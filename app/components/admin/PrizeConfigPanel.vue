@@ -211,9 +211,10 @@ function restoreDefaults() {
               v-model="round.mode"
               class="w-full px-3 py-2 rounded-lg bg-stone-950 border border-white/15 text-xs font-bold text-white"
             >
-              <option value="batch">Batch Draw (Quay đồng loạt nhiều thẻ)</option>
-              <option value="single">Single Slot (Cuộn dọc 1 người)</option>
-              <option value="two-stage">Two-Stage (2 Tầng: Bộ phận → Cá nhân)</option>
+              <option value="batch">Batch Draw (Pháo hoa nhiều thẻ)</option>
+              <option value="single">Single Slot (Ống ngắm 3D trên cầu)</option>
+              <option value="two-stage">Two-Stage (Lọc sáng Bộ phận 2 nhịp)</option>
+              <option value="top5-finale">Top 5 Chung kết (Rút 5 ứng viên & loại dần)</option>
             </select>
           </div>
         </div>

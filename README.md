@@ -59,6 +59,9 @@ npm run build
 | `R` | Đánh dấu người vừa mở **Vắng mặt** & tự động quay bù ngay |
 | `1`, `2`, `3`, `4` | Quay bù riêng đúng thẻ số `1..4` bị vắng mặt trong lượt Giải Khuyến Khích |
 | `←` / `→` | Chuyển lùi / tiến giữa 9 lượt giải thưởng (khi sân khấu đang chờ) |
+| `/` | Bật thanh **Soi tên minh bạch** lên Quả cầu 3D (gõ không dấu + `Enter`) |
+| `V` | Bật/Tắt **Chế độ Đón Khách Full Quả Cầu 3D** (328 tên phủ toàn màn LED) |
+| `D` | Mở **Modal Danh sách người chơi** (có tìm kiếm & lọc theo từng Bộ phận) |
 | `F` | Bật / Tắt Toàn màn hình (Fullscreen) |
 | `M` | Bật / Tắt nhanh âm thanh sân khấu (Mute) |
 | `Ctrl + Shift + A` | Mở nhanh Trung tâm Quản trị `/admin` ở tab mới |

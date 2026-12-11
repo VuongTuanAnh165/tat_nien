@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { RemoteCommand, StageTheme } from '~~/shared/types/draw'
 import type { StageLiveSnapshot } from '~/composables/useStageChannel'
 import { useDrawStore } from '~/stores/useDrawStore'
+import { searchParticipantsAccentInsensitive } from '~/utils/fibonacciSphere'
 
 const props = defineProps<{
   snapshot: StageLiveSnapshot | null
@@ -13,27 +14,46 @@ const emit = defineEmits<{
 }>()
 
 const store = useDrawStore()
+const spotlightQuery = ref('')
 
 const liveStatus = computed(() => props.snapshot?.status ?? store.status)
 const liveCandidates = computed(() => props.snapshot?.activeCandidates ?? store.activeCandidates)
+const liveTop5 = computed(() => props.snapshot?.top5Finalists ?? store.top5Finalists)
+const liveTop5Eliminated = computed(() => new Set(props.snapshot?.top5EliminatedIds ?? store.top5EliminatedIds))
 const liveLockedDept = computed(() => props.snapshot?.lockedDepartment ?? store.lockedDepartment)
+const liveFullSphere = computed(() => props.snapshot?.isSphereFullView ?? store.isSphereFullView)
+const liveSpotlightId = computed(() => props.snapshot?.spotlightParticipantId ?? store.spotlightParticipantId)
 const liveError = computed(() => props.snapshot?.lastError ?? store.lastError)
+
 const liveRound = computed(() => {
   const id = props.snapshot?.currentRoundId ?? store.currentRoundId
   return store.rounds.find(r => r.id === id) ?? store.currentRound
 })
+
 const liveRemainingSlots = computed(() => {
   const won = store.wonCountByRound.get(liveRound.value.id) ?? 0
   return Math.max(0, liveRound.value.quantity - won)
 })
 
+const isGrandPrizeTop5Enabled = computed(() => {
+  const lastOrder = store.sortedRounds[store.sortedRounds.length - 1]?.order ?? 9
+  const grand = store.rounds.find(r => r.id === 'round-9-nhat-washer' || r.order === lastOrder)
+  return grand?.mode === 'top5-finale'
+})
+
+const spotlightMatches = computed(() =>
+  searchParticipantsAccentInsensitive(store.publicParticipants, spotlightQuery.value, 6),
+)
+
 const statusLabelMap: Record<string, string> = {
-  IDLE: 'Đang chờ quay (Bệ trưng bày quà)',
-  SPINNING: 'Đang quay tốc độ cao...',
+  IDLE: 'Đang chờ quay (Quả cầu 3D & Bệ quà)',
+  SPINNING: 'Quả cầu 3D đang quay tốc độ cao...',
   DECELERATING: 'Đang giảm tốc chốt kết quả...',
-  DEPT_LOCKED: 'Đã khóa Bộ phận • Chờ quay Cá nhân',
+  DEPT_LOCKED: 'Đã lọc sáng Bộ phận trên cầu • Chờ quay Cá nhân',
   SPINNING_PERSON: 'Đang quay thành viên Bộ phận...',
-  DECELERATING_PERSON: 'Trống dồn • Sắp mở tên chủ nhân...',
+  DECELERATING_PERSON: 'Trống dồn • Đang khóa hồng tâm chủ nhân...',
+  TOP5_READY: 'Đã chọn Top 5 Chung Kết • Chờ bấm loại trừ',
+  TOP5_ELIMINATING: 'Đang chạy đèn loại dần Top 5...',
   REVEALED: 'Đã mở kết quả • Chờ Xác nhận hoặc Quay bù',
 }
 
@@ -47,6 +67,8 @@ const spaceActionLabel = computed(() => {
       return 'QUAY TÌM CHỦ NHÂN (SPACE)'
     case 'SPINNING_PERSON':
       return 'CHỐT CHỦ NHÂN (SPACE)'
+    case 'TOP5_READY':
+      return 'BẮT ĐẦU LOẠI TRỪ TOP 5 (SPACE)'
     default:
       return 'ĐANG XỬ LÝ HIỆU ỨNG...'
   }
@@ -75,6 +97,22 @@ function updateVolume(ev: Event) {
 
 function testStageSpeaker() {
   emit('command', { type: 'TEST_SOUND' })
+}
+
+function toggleFullSphere() {
+  store.toggleSphereFullView()
+  emit('command', { type: 'TOGGLE_FULL_SPHERE' })
+}
+
+function toggleTop5SafetySwitch() {
+  const next = !isGrandPrizeTop5Enabled.value
+  store.toggleGrandPrizeTop5Mode(next)
+  emit('command', { type: 'TOGGLE_TOP5_FINALE', enabled: next })
+}
+
+function sendRemoteSpotlight(participantId: string | null) {
+  spotlightQuery.value = ''
+  emit('command', { type: 'SPOTLIGHT_PARTICIPANT', participantId })
 }
 </script>
 
@@ -129,8 +167,33 @@ function testStageSpeaker() {
           {{ liveError }}
         </p>
 
+        <!-- Live Top 5 Showdown Preview on Laptop -->
+        <div
+          v-if="(liveStatus === 'TOP5_READY' || liveStatus === 'TOP5_ELIMINATING') && liveTop5.length > 0"
+          class="p-4 rounded-xl bg-amber-950/35 border border-amber-300/35 space-y-2"
+        >
+          <p class="text-xs font-bold uppercase tracking-wider text-amber-300">
+            5 Ứng Viên Chung Kết Đang Trên Sân Khấu ({{ liveTop5.length }} người)
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div
+              v-for="(f, idx) in liveTop5"
+              :key="f.id"
+              class="p-2.5 rounded-lg border flex items-center justify-between gap-2"
+              :class="
+                liveTop5Eliminated.has(f.id)
+                  ? 'bg-black/30 border-white/10 opacity-45 line-through'
+                  : 'bg-black/60 border-amber-300/30'
+              "
+            >
+              <span class="font-bold text-sm text-white truncate">#{{ idx + 1 }} {{ f.fullName }}</span>
+              <span class="text-xs text-amber-200/80 shrink-0">{{ f.department }}</span>
+            </div>
+          </div>
+        </div>
+
         <!-- Live Candidates Preview on Laptop Screen -->
-        <div v-if="liveLockedDept || liveCandidates.length > 0" class="p-4 rounded-xl bg-amber-950/35 border border-amber-300/30 space-y-2">
+        <div v-else-if="liveLockedDept || liveCandidates.length > 0" class="p-4 rounded-xl bg-amber-950/35 border border-amber-300/30 space-y-2">
           <p v-if="liveLockedDept" class="text-xs font-bold uppercase tracking-wider text-amber-300">
             Bộ phận đang khóa: {{ liveLockedDept }}
           </p>
@@ -164,7 +227,7 @@ function testStageSpeaker() {
         <div class="flex flex-wrap gap-3 pt-1">
           <button
             type="button"
-            :disabled="liveStatus === 'DECELERATING' || liveStatus === 'DECELERATING_PERSON' || liveStatus === 'REVEALED'"
+            :disabled="liveStatus === 'DECELERATING' || liveStatus === 'DECELERATING_PERSON' || liveStatus === 'TOP5_ELIMINATING' || liveStatus === 'REVEALED'"
             class="flex-1 min-w-[210px] py-4 px-6 rounded-xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-base tracking-wider uppercase shadow-lg hover:brightness-105 disabled:opacity-35 transition cursor-pointer"
             @click="emit('command', { type: 'SPACE' })"
           >
@@ -189,12 +252,49 @@ function testStageSpeaker() {
             Vắng Mặt • Quay Lại (R)
           </button>
         </div>
+
+        <!-- Remote Spotlight Search on 3D Sphere from Laptop (Invisible input on LED) -->
+        <div class="p-4 rounded-xl bg-black/45 border border-white/10 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-200">
+              Soi Tên Nhân Viên Lên Quả Cầu 3D Từ Xa
+            </span>
+            <button
+              v-if="liveSpotlightId"
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+              @click="sendRemoteSpotlight(null)"
+            >
+              Tắt soi tên
+            </button>
+          </div>
+          <input
+            v-model="spotlightQuery"
+            type="search"
+            :disabled="liveStatus !== 'IDLE'"
+            aria-label="Soi tên nhân viên lên quả cầu LED từ xa"
+            placeholder="Gõ tên không dấu (chỉ dùng khi sân khấu đang chờ IDLE)..."
+            class="w-full px-3.5 py-2 rounded-lg bg-stone-950 border border-white/15 text-sm text-white placeholder-white/40 focus:border-amber-300 focus:outline-none disabled:opacity-40"
+          />
+          <div v-if="spotlightMatches.length > 0" class="divide-y divide-white/10 rounded-lg border border-amber-300/35 bg-stone-950 max-h-40 overflow-y-auto">
+            <button
+              v-for="p in spotlightMatches"
+              :key="p.id"
+              type="button"
+              class="w-full px-3 py-2 text-left text-xs hover:bg-amber-400/15 flex items-center justify-between gap-2 cursor-pointer"
+              @click="sendRemoteSpotlight(p.id)"
+            >
+              <span class="font-bold text-white">{{ p.fullName }}</span>
+              <span class="text-amber-200/80">{{ p.department }} • Soi lên LED ↗</span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      <!-- Right: Stage Appearance & Audio Settings -->
-      <div class="lg:col-span-5 p-6 rounded-2xl bg-stone-900/90 border border-white/15 space-y-5">
+      <!-- Right: Stage Appearance, Sphere Mode & Audio Settings -->
+      <div class="lg:col-span-5 p-6 rounded-2xl bg-stone-900/90 border border-white/15 space-y-4">
         <h3 class="text-base font-black uppercase tracking-wider text-amber-200">
-          Ánh Sáng LED & Âm Thanh Sân Khấu
+          Ánh Sáng LED, Quả Cầu 3D & Âm Thanh
         </h3>
 
         <div class="space-y-2">
@@ -226,6 +326,55 @@ function testStageSpeaker() {
             >
               <span class="block font-bold text-sm">Xanh Sapphire</span>
               <span class="text-xs text-emerald-200/80">Thương hiệu An Cường</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Welcome Full Sphere Toggle & Top 5 Safety Switch -->
+        <div class="p-3.5 rounded-xl bg-black/45 border border-white/10 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="font-bold text-sm text-white">
+                Đón Khách: Bung Full Cầu 3D (Phím V)
+              </p>
+              <p class="text-xs text-white/60">
+                Thu gọn bệ quà để 328 tên phủ toàn bộ màn LED
+              </p>
+            </div>
+            <button
+              type="button"
+              class="px-3.5 py-2 rounded-lg font-bold text-xs uppercase cursor-pointer shrink-0 transition"
+              :class="
+                liveFullSphere
+                  ? 'bg-amber-400 text-stone-950'
+                  : 'bg-white/10 text-white/80 border border-white/15'
+              "
+              @click="toggleFullSphere"
+            >
+              {{ liveFullSphere ? 'Đang Full Cầu' : 'Bình thường' }}
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+            <div>
+              <p class="font-bold text-sm text-white">
+                Đấu Trường Top 5 Giải Nhất
+              </p>
+              <p class="text-xs text-white/60">
+                Tắt nhanh nếu tiệc trễ giờ để quay 2 tầng gọn hơn
+              </p>
+            </div>
+            <button
+              type="button"
+              class="px-3.5 py-2 rounded-lg font-bold text-xs uppercase cursor-pointer shrink-0 transition"
+              :class="
+                isGrandPrizeTop5Enabled
+                  ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-200'
+                  : 'bg-white/10 border border-white/15 text-white/70'
+              "
+              @click="toggleTop5SafetySwitch"
+            >
+              {{ isGrandPrizeTop5Enabled ? 'Đang Bật Top 5' : 'Quay 2 Tầng' }}
             </button>
           </div>
         </div>
@@ -276,15 +425,6 @@ function testStageSpeaker() {
               Test Loa
             </button>
           </div>
-        </div>
-
-        <div class="p-3.5 rounded-xl bg-black/35 border border-white/10 text-xs text-white/70 space-y-1">
-          <p class="font-bold text-amber-200">
-            Mẹo vận hành 2 màn hình (Extend Display):
-          </p>
-          <p>
-            Kéo tab <strong>/</strong> sang màn hình LED và bấm <strong>F</strong> để Fullscreen. Giữ tab <strong>/admin</strong> này ở màn hình Laptop để điều khiển toàn bộ buổi lễ mà không lộ chuột lên màn LED.
-          </p>
         </div>
       </div>
     </div>

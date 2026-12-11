@@ -51,8 +51,12 @@ describe('Stage LED presentation components', () => {
           activeCandidates: [
             { id: 'emp-1', fullName: 'Đỗ Quỳnh Mai', department: 'Kế toán', enabled: true },
           ],
+          top5Finalists: [],
+          top5EliminatedIds: [],
           lockedDepartment: 'Kế toán',
           redrawingCardIndex: null,
+          isSphereFullView: false,
+          spotlightParticipantId: null,
           lastError: 'Không còn ứng viên dự phòng nào để quay bù thẻ này.',
           updatedAt: Date.now(),
         },
