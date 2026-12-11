@@ -83,6 +83,18 @@ body,
   color: transparent;
 }
 
+/* A name in flight from the sphere to its slot (see utils/flyLabel.ts) */
+.pluck-flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-weight: 800;
+  line-height: 1.25;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 1.6vh rgba(245, 208, 97, 0.75));
+}
+
 /* Ensure Vietnamese diacritics (ể, ắ, ộ) and descenders (g, y, ị, ợ, Q) never clip */
 .vi-display-safe {
   line-height: 1.28;

@@ -38,7 +38,7 @@ function isDone(roundId: string, quantity: number) {
         />
         <button
           type="button"
-          :disabled="store.status !== 'IDLE' && store.status !== 'REVEALED'"
+          :disabled="store.status !== 'IDLE'"
           :title="`Lượt ${round.order}: ${round.prizeName}`"
           :aria-label="`Chuyển tới ${round.tierLabel}: ${round.prizeName}`"
           class="flex items-center justify-center rounded-full font-extrabold tabular-nums transition-all duration-500 cursor-pointer disabled:cursor-default focus-visible:outline-2 focus-visible:outline-amber-300"

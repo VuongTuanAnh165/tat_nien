@@ -27,6 +27,8 @@ const primaryLabel = computed(() => {
     case 'DEPT_LOCKED':
     case 'TOP5_READY':
       return 'Tiếp tục'
+    case 'TOP5_ELIMINATING':
+      return 'Loại tiếp'
     default:
       return null
   }

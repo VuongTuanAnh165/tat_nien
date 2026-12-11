@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useDrawStore } from '~/stores/useDrawStore'
@@ -252,5 +253,118 @@ describe('Stage LED presentation components', () => {
 
     await dock.findAll('button').find(b => b.text().startsWith('Vắng #2'))!.trigger('click')
     expect(dock.emitted('rejectCard')).toEqual([[1]])
+  })
+  it('locks the round stepper while a result waits for confirmation (no dropped winner)', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+    store.setParticipants([{ id: 'p1', fullName: 'Trần Quỳnh Giang', department: 'QC', enabled: true }])
+    store.selectRound('round-4-ba-hotpot')
+    store.startSpin(1_000)
+    store.requestStop(2_200)
+    store.completeDeceleration()
+    expect(store.status).toBe('REVEALED')
+
+    const header = mount(StageHeader, { global: { plugins: [pinia] } })
+    const roundButtons = header.findAll('nav button')
+    expect(roundButtons.length).toBeGreaterThan(1)
+    expect(roundButtons.every(b => b.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('remounts mid-draw in the right state: two-stage at DEPT_LOCKED and batch at REVEALED', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+    store.setParticipants([
+      { id: 'k1', fullName: 'Lý Thị Ngọc Huyền', department: 'Kế toán', enabled: true },
+      { id: 'k2', fullName: 'Đỗ Quỳnh Mai', department: 'Kế toán', enabled: true },
+      { id: 'q1', fullName: 'Trần Quỳnh Giang', department: 'QC', enabled: true },
+      { id: 'q2', fullName: 'Hoàng Văn Lượng', department: 'QC', enabled: true },
+    ])
+
+    store.selectRound('round-8-nhi-dispenser')
+    store.startSpin(1_000)
+    store.requestStop(2_200)
+    store.completeDeceleration()
+    expect(store.status).toBe('DEPT_LOCKED')
+    const finale = mount(GrandFinaleStage, {
+      props: { onDepartmentLocked: () => {}, onStartPersonSpin: () => {} },
+      global: { plugins: [pinia] },
+    })
+    expect(finale.text()).toContain('Bộ phận may mắn')
+    expect(finale.text()).toContain(store.lockedDepartment!.toUpperCase())
+    expect(finale.find('h2').classes()).toContain('opacity-100')
+    finale.unmount()
+
+    store.clearTransientSpinState()
+    store.selectRound('round-1-kk-glass')
+    store.startSpin(3_000)
+    store.requestStop(4_200)
+    store.completeDeceleration()
+    expect(store.status).toBe('REVEALED')
+    const batch = mount(BatchDrawStage, {
+      props: { onCardLocked: () => {}, onBatchComplete: () => {} },
+      global: { plugins: [pinia] },
+    })
+    for (const person of store.activeCandidates) expect(batch.text()).toContain(person.fullName)
+    expect(batch.text()).not.toContain('?')
+  })
+
+  it('top 5: each operator press eliminates exactly one finalist; an absent champion restarts among the rest', async () => {
+    vi.useFakeTimers()
+    try {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const store = useDrawStore()
+      store.setParticipants(
+        ['Một', 'Hai', 'Ba', 'Bốn', 'Năm'].map((n, i) => ({ id: `f${i + 1}`, fullName: `Ứng Viên ${n}`, department: 'QC', enabled: true })),
+      )
+      store.selectRound('round-9-nhat-washer')
+      store.startSpin(1_000)
+      store.requestStop(2_200)
+      store.completeDeceleration()
+      const top5 = mount(Top5FinaleStage, {
+        props: { onEliminateStep: () => {}, onFinaleRevealed: () => {}, eliminateSignal: 0 },
+        global: { plugins: [pinia] },
+      })
+      const stopped = () => top5.findAll('article').filter(a => a.text().includes('Dừng bước')).length
+
+      store.startTop5Elimination(3_000)
+      await nextTick()
+      vi.advanceTimersByTime(10_000)
+      await nextTick()
+      expect(stopped()).toBe(1)
+      // Without a press nothing more happens: the MC sets the pace
+      vi.advanceTimersByTime(20_000)
+      await nextTick()
+      expect(stopped()).toBe(1)
+
+      for (const [signal, expected] of [[1, 2], [2, 3]] as const) {
+        await top5.setProps({ eliminateSignal: signal })
+        vi.advanceTimersByTime(10_000)
+        await nextTick()
+        expect(stopped()).toBe(expected)
+        expect(store.status).toBe('TOP5_ELIMINATING')
+      }
+      // The last elimination is followed by the champion's reveal on its own
+      await top5.setProps({ eliminateSignal: 3 })
+      vi.advanceTimersByTime(10_000)
+      await nextTick()
+      expect(store.status).toBe('REVEALED')
+      const firstChampion = store.activeCandidates[0]!
+      expect(top5.text()).toContain('VINH DANH NHÀ VÔ ĐỊCH')
+
+      // Champion absent: a new showdown starts among the other four and the first press is automatic
+      expect(store.rejectAndRedrawCurrent(40_000)).toBe(true)
+      await nextTick()
+      vi.advanceTimersByTime(10_000)
+      await nextTick()
+      expect(store.status).toBe('TOP5_ELIMINATING')
+      expect(store.activeCandidates[0]!.id).not.toBe(firstChampion.id)
+      expect(stopped()).toBe(2)
+      top5.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
