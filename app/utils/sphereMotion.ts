@@ -45,6 +45,45 @@ export function lockAngleAt(plan: LockPlan, tSec: number): { y: number; done: bo
   return { y: plan.startY + plan.v0 * plan.cruiseSec + brake * (1 - (1 - p) ** 3), done }
 }
 
+export interface PitchLockPlan {
+  startX: number
+  delta: number
+  v0x: number
+  totalSec: number
+}
+
+/**
+ * Momentum-matched vertical pitch deceleration synchronized to finish at the exact same `totalSec`
+ * as the horizontal Y lock. Guarantees zero speed drop at stop-press and monotonic forward travel.
+ */
+export function planPitchLock(
+  startX: number,
+  baseTargetX: number,
+  v0x: number,
+  totalSec: number,
+): PitchLockPlan {
+  const safeTotal = Math.max(0.05, totalSec)
+  if (Math.abs(v0x) < 0.15) {
+    let delta = (baseTargetX - startX) % TWO_PI
+    if (delta > Math.PI) delta -= TWO_PI
+    if (delta < -Math.PI) delta += TWO_PI
+    return { startX, delta, v0x: 0, totalSec: safeTotal }
+  }
+
+  // Require delta >= v0x * T / 3 so the cubic Hermite curve never reverses backward
+  const minBrake = (v0x * safeTotal) / 3
+  const extra = mod2pi(baseTargetX - startX - minBrake)
+  return { startX, delta: minBrake + extra, v0x, totalSec: safeTotal }
+}
+
+export function pitchAngleAt(plan: PitchLockPlan, tSec: number): number {
+  const p = Math.min(1, Math.max(0, tSec / plan.totalSec))
+  const s = plan.v0x * plan.totalSec
+  const d = plan.delta
+  const offset = s * p + (3 * d - 2 * s) * p * p + (s - 2 * d) * p * p * p
+  return plan.startX + offset
+}
+
 /** Idle sphere radius ratio: 0.36 on 16:9, smaller when the screen is narrower so it clears the 48vw prize column. */
 export function fitIdleRadius(w: number, h: number): number {
   return Math.min(0.36, (0.21 * w) / (1.04 * Math.min(w, h)))

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { fitIdleRadius, lockAngleAt, lockTotalSec, planLock, sweepPath } from '~/utils/sphereMotion'
+import {
+  fitIdleRadius,
+  lockAngleAt,
+  lockTotalSec,
+  pitchAngleAt,
+  planLock,
+  planPitchLock,
+  sweepPath,
+} from '~/utils/sphereMotion'
 
 const TWO_PI = Math.PI * 2
 const mod = (a: number) => ((a % TWO_PI) + TWO_PI) % TWO_PI
@@ -63,5 +71,41 @@ describe('sweepPath', () => {
   it('alternates between the last two contenders', () => {
     expect(sweepPath(2, 0, 1, 6)).toEqual([0, 1, 0, 1, 0, 1])
     expect(sweepPath(1, 0, 0, 5)).toEqual([0])
+  })
+})
+
+describe('planPitchLock', () => {
+  it('preserves active vertical spin velocity without stalling and lands monotonically on targetX at totalSec', () => {
+    const totalSec = 3.6
+    const v0x = 1.26
+
+    for (const targetX of [-1.4, -0.5, 0, 0.9, 1.5]) {
+      const plan = planPitchLock(2.3, targetX, v0x, totalSec)
+      const dt = 1e-4
+      const vStart = (pitchAngleAt(plan, dt) - pitchAngleAt(plan, 0)) / dt
+      expect(Math.abs(vStart - v0x)).toBeLessThan(0.05)
+
+      // Never reverses backward during deceleration
+      let prev = pitchAngleAt(plan, 0)
+      for (let i = 1; i <= 50; i++) {
+        const cur = pitchAngleAt(plan, (totalSec * i) / 50)
+        expect(cur).toBeGreaterThanOrEqual(prev - 1e-9)
+        prev = cur
+      }
+
+      const end = pitchAngleAt(plan, totalSec)
+      const diff = mod(end - targetX)
+      expect(Math.min(diff, TWO_PI - diff)).toBeLessThan(1e-6)
+
+      // Smooth stop at end (zero velocity)
+      const vEnd = (pitchAngleAt(plan, totalSec) - pitchAngleAt(plan, totalSec - dt)) / dt
+      expect(Math.abs(vEnd)).toBeLessThan(0.05)
+    }
+  })
+
+  it('uses shortest signed path when starting from rest (v0x = 0)', () => {
+    const plan = planPitchLock(0.3, -0.4, 0, 1.2)
+    expect(plan.delta).toBeCloseTo(-0.7, 6)
+    expect(pitchAngleAt(plan, 1.2)).toBeCloseTo(-0.4, 6)
   })
 })

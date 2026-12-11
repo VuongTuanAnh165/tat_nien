@@ -14,7 +14,15 @@ import {
   type ProjectedSphereNode,
   type SpherePoint3D,
 } from '~/utils/fibonacciSphere'
-import { lockAngleAt, lockTotalSec, planLock, type LockPlan } from '~/utils/sphereMotion'
+import {
+  lockAngleAt,
+  lockTotalSec,
+  pitchAngleAt,
+  planLock,
+  planPitchLock,
+  type LockPlan,
+  type PitchLockPlan,
+} from '~/utils/sphereMotion'
 
 const props = withDefaults(
   defineProps<{
@@ -69,9 +77,8 @@ interface DustParticle {
 
 interface ActiveLock {
   plan: LockPlan
+  pitchPlan: PitchLockPlan
   t: number
-  startX: number
-  targetX: number
   isDraw: boolean
   lastTickY: number
 }
@@ -81,6 +88,8 @@ const DEPT_FONT_PX = 30
 const TARGET_FONT_PX = 72
 // Angular speeds in rad/s (time based: the same on 50/60/120 Hz and after a dropped frame)
 const SPIN_VEL = 3.0
+// Strong enough diagonal tumble so names near top/bottom poles sweep dynamically across the front
+const SPIN_PITCH_RATIO = 0.42
 // A small department rides a carousel: slower, so each name stays readable as it passes
 const RING_SPIN_VEL = 1.6
 const IDLE_VEL = 0.19
@@ -132,6 +141,7 @@ let builtForHeight = 0
 let fontScale = 1
 let pulsePhase = 0
 let lastFrameVel = 0
+let lastFrameVelX = 0
 // Set once a draw lock has settled: the sphere holds still until the scene releases the target
 let holding = false
 
@@ -331,6 +341,7 @@ function isDeceleratingStatus(s: DrawStatus) {
 function startLock(pt: SpherePoint3D, isDraw: boolean) {
   // Brake from the speed the sphere really has, so pressing stop never makes it lurch forward
   const v0 = holding ? 0 : Math.abs(lock ? lastFrameVel : motion.vel)
+  const v0x = holding ? 0 : Math.max(0, lastFrameVelX)
   velTween?.kill()
   velTween = null
   resetZoomAndGlow()
@@ -338,11 +349,12 @@ function startLock(pt: SpherePoint3D, isDraw: boolean) {
   lastTargetNode = null
   const { targetRotX, targetRotY } = computeLockOnAngles(pt, rot.x, rot.y, 0)
   const slowSec = props.lockDurationSec ?? (isDraw ? 1.0 : 1.35)
+  const plan = planLock(rot.y, targetRotY, v0, props.decelerationSec, slowSec)
+  const pitchPlan = planPitchLock(rot.x, targetRotX, v0x, lockTotalSec(plan))
   lock = {
-    plan: planLock(rot.y, targetRotY, v0, props.decelerationSec, slowSec),
+    plan,
+    pitchPlan,
     t: 0,
-    startX: rot.x,
-    targetX: targetRotX,
     isDraw,
     lastTickY: rot.y,
   }
@@ -367,16 +379,15 @@ function startLockOnCurrentTarget() {
 function stepLock(dt: number) {
   if (!lock) return
   const prevY = rot.y
+  const prevX = rot.x
   lock.t += dt
   const { y, done } = lockAngleAt(lock.plan, lock.t)
   rot.y = y
-  const total = lockTotalSec(lock.plan)
-  const p = Math.min(1, lock.t / total)
-  const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2
-  rot.x = lock.startX + (lock.targetX - lock.startX) * e
+  rot.x = pitchAngleAt(lock.pitchPlan, lock.t)
 
   const vel = dt > 0 ? (rot.y - prevY) / dt : 0
   lastFrameVel = vel
+  lastFrameVelX = dt > 0 ? (rot.x - prevX) / dt : 0
   if (lock.isDraw && Math.abs(rot.y - lock.lastTickY) >= TICK_STEP_RAD) {
     lock.lastTickY = rot.y
     props.onTick?.(Math.max(0.05, Math.min(1, vel / spinVel())))
@@ -459,16 +470,19 @@ function renderFrame(ts: number) {
     if (lock) {
       stepLock(dt)
     } else if (!holding) {
+      const prevX = rot.x
       rot.y += motion.vel * dt
       lastFrameVel = motion.vel
       if (isSpinningStatus(props.status)) {
         if (onRing()) rot.x += (0.12 - rot.x) * Math.min(1, 3 * dt)
-        else rot.x += motion.vel * 0.21 * dt
+        else rot.x += motion.vel * SPIN_PITCH_RATIO * dt
       } else {
         rot.x += (Math.sin(pulsePhase * 0.22) * 0.16 - rot.x) * Math.min(1, 1.2 * dt)
       }
+      lastFrameVelX = dt > 0 ? (rot.x - prevX) / dt : 0
     } else {
       lastFrameVel = 0
+      lastFrameVelX = 0
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
