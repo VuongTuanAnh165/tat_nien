@@ -9,6 +9,8 @@ import type {
 } from '~~/shared/types/draw'
 import { DEFAULT_PRIZE_ROUNDS } from '~/constants/defaultPrizes'
 import {
+  cryptoRandomInt,
+  pickTop5Showdown,
   pickTwoStageWinnerWithPresets,
   pickWinners,
   pickWinnersWithPresets,
@@ -37,11 +39,15 @@ export const useDrawStore = defineStore(
     // Transient stage animation state (resets cleanly to IDLE on F5)
     const status = ref<DrawStatus>('IDLE')
     const activeCandidates = ref<Participant[]>([])
+    const top5Finalists = ref<Participant[]>([])
+    const top5EliminatedIds = ref<string[]>([])
     const lockedDepartment = ref<string | null>(null)
     const lockedDepartmentPeers = ref<Participant[]>([])
     const departmentsPool = ref<string[]>([])
     const spinStartedAt = ref<number>(0)
     const redrawingCardIndex = ref<number | null>(null)
+    const isSphereFullView = ref<boolean>(false)
+    const spotlightParticipantId = ref<string | null>(null)
     const lastError = ref<string | null>(null)
 
     const sortedRounds = computed(() =>
@@ -153,6 +159,8 @@ export const useDrawStore = defineStore(
     function clearTransientSpinState() {
       status.value = 'IDLE'
       activeCandidates.value = []
+      top5Finalists.value = []
+      top5EliminatedIds.value = []
       lockedDepartment.value = null
       lockedDepartmentPeers.value = []
       departmentsPool.value = []
@@ -243,17 +251,31 @@ export const useDrawStore = defineStore(
       try {
         if (round.mode === 'batch') {
           activeCandidates.value = pickWinnersWithPresets(pool, slots, presetIds, reserved)
+          top5Finalists.value = []
+          top5EliminatedIds.value = []
           lockedDepartment.value = null
           lockedDepartmentPeers.value = []
           departmentsPool.value = []
         } else if (round.mode === 'single') {
           activeCandidates.value = pickWinnersWithPresets(pool, 1, presetIds, reserved)
+          top5Finalists.value = []
+          top5EliminatedIds.value = []
+          lockedDepartment.value = null
+          lockedDepartmentPeers.value = []
+          departmentsPool.value = []
+        } else if (round.mode === 'top5-finale') {
+          const picked = pickTop5Showdown(pool, presetIds, reserved)
+          activeCandidates.value = [picked.winner]
+          top5Finalists.value = picked.finalists
+          top5EliminatedIds.value = []
           lockedDepartment.value = null
           lockedDepartmentPeers.value = []
           departmentsPool.value = []
         } else {
           const picked = pickTwoStageWinnerWithPresets(pool, presetIds, reserved)
           activeCandidates.value = [picked.winner]
+          top5Finalists.value = []
+          top5EliminatedIds.value = []
           lockedDepartment.value = picked.department
           lockedDepartmentPeers.value = picked.departmentPeers
           departmentsPool.value = picked.departmentsPool
@@ -263,6 +285,7 @@ export const useDrawStore = defineStore(
         return false
       }
 
+      spotlightParticipantId.value = null
       redrawingCardIndex.value = null
       spinStartedAt.value = nowMs
       status.value = 'SPINNING'
@@ -289,6 +312,8 @@ export const useDrawStore = defineStore(
       if (status.value === 'DECELERATING') {
         if (currentRound.value.mode === 'two-stage') {
           status.value = 'DEPT_LOCKED'
+        } else if (currentRound.value.mode === 'top5-finale') {
+          status.value = 'TOP5_READY'
         } else {
           redrawingCardIndex.value = null
           status.value = 'REVEALED'
@@ -298,6 +323,20 @@ export const useDrawStore = defineStore(
         status.value = 'REVEALED'
         flushPersistSync()
       }
+    }
+
+    function startTop5Elimination(nowMs = Date.now()): boolean {
+      if (status.value !== 'TOP5_READY') return false
+      spinStartedAt.value = nowMs
+      status.value = 'TOP5_ELIMINATING'
+      flushPersistSync()
+      return true
+    }
+
+    function completeTop5Elimination() {
+      if (status.value !== 'TOP5_ELIMINATING') return
+      status.value = 'REVEALED'
+      flushPersistSync()
     }
 
     function advanceTwoStageToPersonSpin(nowMs = Date.now()): boolean {
@@ -315,6 +354,8 @@ export const useDrawStore = defineStore(
         requestStop(nowMs)
       } else if (status.value === 'DEPT_LOCKED') {
         advanceTwoStageToPersonSpin(nowMs)
+      } else if (status.value === 'TOP5_READY') {
+        startTop5Elimination(nowMs)
       }
       return status.value
     }
@@ -358,6 +399,27 @@ export const useDrawStore = defineStore(
         createRecord(person, 'absent', nowMs, idx),
       )
       history.value = [...history.value, ...absentRecords]
+
+      // Smart recovery for Top 5 Finale: pick next winner among remaining finalists still on stage
+      if (currentRound.value.mode === 'top5-finale' && top5Finalists.value.length > 0) {
+        const absentIds = new Set([
+          ...top5EliminatedIds.value,
+          ...activeCandidates.value.map(p => p.id),
+        ])
+        top5EliminatedIds.value = Array.from(absentIds)
+        const remaining = top5Finalists.value.filter(
+          p => !absentIds.has(p.id) && p.enabled && !excludedParticipantIds.value.has(p.id),
+        )
+        if (remaining.length > 0) {
+          const nextWinner = remaining[cryptoRandomInt(remaining.length)]!
+          activeCandidates.value = [nextWinner]
+          spinStartedAt.value = nowMs
+          status.value = 'TOP5_ELIMINATING'
+          flushPersistSync()
+          return true
+        }
+      }
+
       clearTransientSpinState()
       flushPersistSync()
       return startSpin(nowMs)
@@ -423,6 +485,29 @@ export const useDrawStore = defineStore(
       flushPersistSync()
     }
 
+    function setSphereFullView(val: boolean) {
+      isSphereFullView.value = val
+    }
+
+    function toggleSphereFullView() {
+      isSphereFullView.value = !isSphereFullView.value
+    }
+
+    function setSpotlightParticipant(participantId: string | null) {
+      spotlightParticipantId.value = participantId
+    }
+
+    function toggleGrandPrizeTop5Mode(enabled: boolean) {
+      const targetMode = enabled ? 'top5-finale' : 'two-stage'
+      const lastOrder = sortedRounds.value[sortedRounds.value.length - 1]?.order ?? 9
+      rounds.value = rounds.value.map(r =>
+        r.id === 'round-9-nhat-washer' || r.order === lastOrder
+          ? { ...r, mode: targetMode }
+          : r,
+      )
+      flushPersistSync()
+    }
+
     function setSoundVolume(nextVolume: number) {
       const clamped = Math.max(0, Math.min(1.5, Number(nextVolume) || 0))
       soundVolume.value = Math.round(clamped * 100) / 100
@@ -447,25 +532,35 @@ export const useDrawStore = defineStore(
     }
 
     function reconcileHydratedSpinState() {
-      // Migrate legacy /images/prizes/prize-*.png paths persisted before switching to .webp
+      // Migrate legacy /images/prizes/prize-*.png paths and upgrade Round 9 if not yet won
       const defaultById = new Map(DEFAULT_PRIZE_ROUNDS.map(r => [r.id, r]))
       let migratedRoundImages = false
       rounds.value = rounds.value.map((r) => {
+        let updated = r
         if (/^\/images\/prizes\/prize-\d+\.png$/i.test(r.imageUrl)) {
           migratedRoundImages = true
           const def = defaultById.get(r.id)
-          return {
-            ...r,
+          updated = {
+            ...updated,
             imageUrl: def ? def.imageUrl : r.imageUrl.replace(/\.png$/i, '.webp'),
           }
         }
-        return r
+        return updated
       })
       if (migratedRoundImages) {
         flushPersistSync()
       }
 
-      if (status.value === 'SPINNING_PERSON' || status.value === 'DECELERATING_PERSON') {
+      if (status.value === 'TOP5_ELIMINATING') {
+        if (top5Finalists.value.length > 0 && activeCandidates.value.length > 0) {
+          status.value = 'TOP5_READY'
+          spinStartedAt.value = 0
+        } else {
+          clearTransientSpinState()
+        }
+      } else if (status.value === 'TOP5_READY' && top5Finalists.value.length === 0) {
+        clearTransientSpinState()
+      } else if (status.value === 'SPINNING_PERSON' || status.value === 'DECELERATING_PERSON') {
         if (lockedDepartment.value && activeCandidates.value.length > 0) {
           status.value = 'DEPT_LOCKED'
           spinStartedAt.value = 0
@@ -516,11 +611,15 @@ export const useDrawStore = defineStore(
       soundVolume,
       status,
       activeCandidates,
+      top5Finalists,
+      top5EliminatedIds,
       lockedDepartment,
       lockedDepartmentPeers,
       departmentsPool,
       spinStartedAt,
       redrawingCardIndex,
+      isSphereFullView,
+      spotlightParticipantId,
       lastError,
       excludedParticipantIds,
       publicParticipants,
@@ -543,6 +642,8 @@ export const useDrawStore = defineStore(
       startSpin,
       requestStop,
       completeDeceleration,
+      startTop5Elimination,
+      completeTop5Elimination,
       advanceTwoStageToPersonSpin,
       handleSpaceAction,
       confirmCurrentWinners,
@@ -551,6 +652,10 @@ export const useDrawStore = defineStore(
       undoHistoryRecord,
       setTheme,
       toggleMute,
+      setSphereFullView,
+      toggleSphereFullView,
+      setSpotlightParticipant,
+      toggleGrandPrizeTop5Mode,
       setSoundVolume,
       updateRounds,
       reconcileHydratedSpinState,
@@ -572,6 +677,8 @@ export const useDrawStore = defineStore(
         'soundVolume',
         'status',
         'activeCandidates',
+        'top5Finalists',
+        'top5EliminatedIds',
         'lockedDepartment',
         'lockedDepartmentPeers',
         'departmentsPool',

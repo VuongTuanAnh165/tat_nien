@@ -5,7 +5,7 @@ export interface Participant {
   enabled: boolean
 }
 
-export type StageMode = 'batch' | 'single' | 'two-stage'
+export type StageMode = 'batch' | 'single' | 'two-stage' | 'top5-finale'
 
 export type StageTheme = 'crimson' | 'sapphire'
 
@@ -16,6 +16,8 @@ export type DrawStatus =
   | 'DEPT_LOCKED'
   | 'SPINNING_PERSON'
   | 'DECELERATING_PERSON'
+  | 'TOP5_READY'
+  | 'TOP5_ELIMINATING'
   | 'REVEALED'
 
 export interface PrizeRound {
@@ -52,3 +54,6 @@ export type RemoteCommand =
   | { type: 'TEST_SOUND' }
   | { type: 'REQUEST_SNAPSHOT' }
   | { type: 'RESET_STAGE' }
+  | { type: 'TOGGLE_FULL_SPHERE' }
+  | { type: 'SPOTLIGHT_PARTICIPANT'; participantId: string | null }
+  | { type: 'TOGGLE_TOP5_FINALE'; enabled: boolean }

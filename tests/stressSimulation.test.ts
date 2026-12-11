@@ -76,6 +76,25 @@ describe('Full An Cuong Year-End Party 500-participant 16-prize simulation', () 
 
         store.confirmCurrentWinners(clock)
         clock += 1_000
+      } else if (round.mode === 'top5-finale') {
+        // Top 5 Finale Showdown
+        expect(store.handleSpaceAction(clock)).toBe('SPINNING')
+        clock += 1_500
+        expect(store.handleSpaceAction(clock)).toBe('DECELERATING')
+        store.completeDeceleration()
+        expect(store.status).toBe('TOP5_READY')
+
+        expect(store.handleSpaceAction(clock)).toBe('TOP5_ELIMINATING')
+        store.completeTop5Elimination()
+        expect(store.status).toBe('REVEALED')
+
+        // Simulate 1 absent winner in Top 5 -> picks next winner from remaining 4 finalists
+        expect(store.rejectAndRedrawCurrent(clock)).toBe(true)
+        expect(store.status).toBe('TOP5_ELIMINATING')
+        store.completeTop5Elimination()
+
+        store.confirmCurrentWinners(clock)
+        clock += 1_000
       } else {
         // Two-Stage Grand Finale
         expect(store.handleSpaceAction(clock)).toBe('SPINNING')
@@ -113,7 +132,7 @@ describe('Full An Cuong Year-End Party 500-participant 16-prize simulation', () 
     const absentRecords = store.history.filter(r => r.status === 'absent')
 
     expect(wonRecords).toHaveLength(16)
-    expect(absentRecords).toHaveLength(3)
+    expect(absentRecords).toHaveLength(4)
 
     const uniqueWinnerIds = new Set(wonRecords.map(r => r.participant.id))
     expect(uniqueWinnerIds.size).toBe(16)
@@ -122,10 +141,10 @@ describe('Full An Cuong Year-End Party 500-participant 16-prize simulation', () 
       expect(uniqueWinnerIds.has(abs.participant.id)).toBe(false)
     }
 
-    // Remaining eligible pool = 500 - 16 won - 3 absent = 481
-    expect(store.eligibleParticipants).toHaveLength(481)
+    // Remaining eligible pool = 500 - 16 won - 4 absent = 480
+    expect(store.eligibleParticipants).toHaveLength(480)
 
     const exportedCsv = buildHistoryCsvWithBom(store.history)
-    expect(exportedCsv.split('\r\n')).toHaveLength(1 + 19)
+    expect(exportedCsv.split('\r\n')).toHaveLength(1 + 20)
   })
 })

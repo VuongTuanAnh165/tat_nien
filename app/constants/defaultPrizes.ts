@@ -89,6 +89,6 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     quantity: 1,
     unitValue: 6_500_000,
     imageUrl: '/images/prizes/prize-1.webp',
-    mode: 'two-stage',
+    mode: 'top5-finale',
   },
 ]

@@ -125,8 +125,8 @@ describe('useDrawStore stage FSM & rules', () => {
     store.toggleDepartmentEligibility('BLĐ', false)
     expect(store.eligibleParticipants.every(p => p.department !== 'BLĐ')).toBe(true)
 
-    // Select Round 9 (Giải Nhất - Máy giặt - two-stage)
-    store.selectRound('round-9-nhat-washer')
+    // Select Round 8 (Giải Nhì - Cây lọc nước - two-stage)
+    store.selectRound('round-8-nhi-dispenser')
     expect(store.handleSpaceAction(1_000)).toBe('SPINNING')
     expect(store.lockedDepartment).toBeTruthy()
     expect(store.lockedDepartment).not.toBe('BLĐ')
@@ -153,7 +153,7 @@ describe('useDrawStore stage FSM & rules', () => {
 
     const store1 = useDrawStore()
     store1.setParticipants(createSampleRoster(20))
-    store1.selectRound('round-9-nhat-washer')
+    store1.selectRound('round-8-nhi-dispenser')
     store1.startSpin(1_000)
     const announcedWinner = store1.activeCandidates[0]!
     const announcedDept = store1.lockedDepartment!
@@ -222,10 +222,10 @@ describe('useDrawStore stage FSM & rules', () => {
     const roster = createSampleRoster(10)
     store.setParticipants(roster)
 
-    // Reserve emp-10 for Giải Nhất (Round 9), and assign emp-1 (1 of 3 slots) in Round 1
+    // Reserve emp-10 for Giải Nhì (Round 8 - two-stage), and assign emp-1 (1 of 3 slots) in Round 1
     const updated = store.rounds.map((r) => {
       if (r.id === 'round-1-kk-glass') return { ...r, presetWinnerIds: ['emp-1'] }
-      if (r.id === 'round-9-nhat-washer') return { ...r, presetWinnerIds: ['emp-10'] }
+      if (r.id === 'round-8-nhi-dispenser') return { ...r, presetWinnerIds: ['emp-10'] }
       return r
     })
     store.updateRounds(updated)
@@ -239,8 +239,8 @@ describe('useDrawStore stage FSM & rules', () => {
     store.completeDeceleration()
     store.confirmCurrentWinners(3_000)
 
-    // Spin Round 9 (Giải Nhất): emp-10 MUST be selected via Two-Stage Reveal
-    store.selectRound('round-9-nhat-washer')
+    // Spin Round 8 (Giải Nhì): emp-10 MUST be selected via Two-Stage Reveal
+    store.selectRound('round-8-nhi-dispenser')
     expect(store.startSpin(4_000)).toBe(true)
     expect(store.activeCandidates[0]?.id).toBe('emp-10')
     expect(store.lockedDepartment).toBe(roster[9]!.department)
@@ -253,5 +253,66 @@ describe('useDrawStore stage FSM & rules', () => {
     // Suppose emp-10 is absent! Reject & redraw MUST pick a different random winner
     expect(store.rejectAndRedrawCurrent(8_000)).toBe(true)
     expect(store.activeCandidates[0]?.id).not.toBe('emp-10')
+  })
+
+  it('runs Top 5 Finale showdown with preset winner, smart absent replacement inside Top 5, <5 pool fallback, and F5 persistence', () => {
+    window.localStorage.clear()
+    createPersistedTestPinia()
+    const store = useDrawStore()
+
+    const roster = createSampleRoster(12)
+    roster[0]!.enabled = false // locked user must NEVER enter Top 5
+    roster[1]!.enabled = false
+    store.setParticipants(roster)
+
+    // Assign emp-12 as preset winner for Round 9 (which defaults to top5-finale)
+    const rounds = store.rounds.map(r =>
+      r.id === 'round-9-nhat-washer' ? { ...r, presetWinnerIds: ['emp-12'] } : r,
+    )
+    store.updateRounds(rounds)
+    store.selectRound('round-9-nhat-washer')
+    expect(store.currentRound.mode).toBe('top5-finale')
+
+    // Act 1: Spin sphere -> Stop -> TOP5_READY
+    expect(store.handleSpaceAction(1_000)).toBe('SPINNING')
+    expect(store.top5Finalists).toHaveLength(5)
+    expect(store.top5Finalists.some(p => p.id === 'emp-12')).toBe(true)
+    expect(store.top5Finalists.every(p => p.enabled)).toBe(true)
+    expect(store.activeCandidates[0]?.id).toBe('emp-12')
+
+    expect(store.handleSpaceAction(2_200)).toBe('DECELERATING')
+    store.completeDeceleration()
+    expect(store.status).toBe('TOP5_READY')
+
+    // Simulate F5 during TOP5_ELIMINATING -> must recover safely to TOP5_READY with exact 5 finalists
+    expect(store.handleSpaceAction(3_000)).toBe('TOP5_ELIMINATING')
+    createPersistedTestPinia()
+    const storeAfterF5 = useDrawStore()
+    expect(storeAfterF5.status).toBe('TOP5_READY')
+    expect(storeAfterF5.top5Finalists).toHaveLength(5)
+    expect(storeAfterF5.activeCandidates[0]?.id).toBe('emp-12')
+
+    // Run elimination to REVEALED
+    expect(storeAfterF5.handleSpaceAction(4_000)).toBe('TOP5_ELIMINATING')
+    storeAfterF5.completeTop5Elimination()
+    expect(storeAfterF5.status).toBe('REVEALED')
+    expect(storeAfterF5.activeCandidates[0]?.id).toBe('emp-12')
+
+    // Suppose emp-12 is ABSENT! Pressing R selects a new winner among the 4 remaining finalists without re-spinning sphere
+    const initialFinalistIds = new Set(storeAfterF5.top5Finalists.map(p => p.id))
+    expect(storeAfterF5.rejectAndRedrawCurrent(5_000)).toBe(true)
+    expect(storeAfterF5.status).toBe('TOP5_ELIMINATING')
+    expect(storeAfterF5.top5EliminatedIds).toContain('emp-12')
+    const backupWinner = storeAfterF5.activeCandidates[0]!
+    expect(backupWinner.id).not.toBe('emp-12')
+    expect(initialFinalistIds.has(backupWinner.id)).toBe(true)
+
+    storeAfterF5.completeTop5Elimination()
+    storeAfterF5.confirmCurrentWinners(6_000)
+    expect(storeAfterF5.history.filter(h => h.status === 'won')).toHaveLength(1)
+
+    // Toggle safety switch off -> switches grand prize to two-stage
+    storeAfterF5.toggleGrandPrizeTop5Mode(false)
+    expect(storeAfterF5.rounds.find(r => r.id === 'round-9-nhat-washer')?.mode).toBe('two-stage')
   })
 })

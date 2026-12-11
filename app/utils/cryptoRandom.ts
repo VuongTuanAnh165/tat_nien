@@ -194,3 +194,46 @@ export function pickTwoStageWinnerWithPresets(
     departmentsPool,
   }
 }
+
+/**
+ * Top 5 Showdown picker: draws up to 5 eligible finalists (never locked users),
+ * guaranteeing any valid preset winner is placed at a random slot inside `finalists`.
+ */
+export function pickTop5Showdown(
+  eligible: readonly Participant[],
+  presetIds: readonly string[],
+  reservedForOtherRounds: ReadonlySet<string>,
+): {
+  winner: Participant
+  finalists: Participant[]
+} {
+  if (eligible.length === 0) {
+    throw new Error('Không đủ ứng viên hợp lệ để quay giải')
+  }
+
+  const slotCount = Math.min(5, eligible.length)
+  const finalists = pickWinnersWithPresets(
+    eligible,
+    slotCount,
+    presetIds.slice(0, 1),
+    reservedForOtherRounds,
+  )
+
+  const finalistById = new Map(finalists.map(p => [p.id, p]))
+  let winner: Participant | undefined
+  for (const id of presetIds) {
+    const found = finalistById.get(id)
+    if (found) {
+      winner = found
+      break
+    }
+  }
+  if (!winner) {
+    winner = finalists[cryptoRandomInt(finalists.length)]!
+  }
+
+  return {
+    winner,
+    finalists,
+  }
+}

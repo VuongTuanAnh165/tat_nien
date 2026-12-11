@@ -5,8 +5,12 @@ export interface StageLiveSnapshot {
   status: DrawStatus
   currentRoundId: string
   activeCandidates: Participant[]
+  top5Finalists: Participant[]
+  top5EliminatedIds: string[]
   lockedDepartment: string | null
   redrawingCardIndex: number | null
+  isSphereFullView: boolean
+  spotlightParticipantId: string | null
   lastError: string | null
   updatedAt: number
 }

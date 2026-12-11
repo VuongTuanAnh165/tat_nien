@@ -104,9 +104,9 @@ describe('Stage LED presentation components', () => {
     expect(single.text()).toContain('CHÚC MỪNG TRÚNG GIẢI')
     expect(single.find('.vi-display-safe').exists()).toBe(true)
 
-    // Two-stage Finale revealed
+    // Two-stage Finale revealed (Round 8)
     store.clearTransientSpinState()
-    store.selectRound('round-9-nhat-washer')
+    store.selectRound('round-8-nhi-dispenser')
     store.startSpin(4_000)
     store.requestStop(5_200)
     store.completeDeceleration()
@@ -123,7 +123,7 @@ describe('Stage LED presentation components', () => {
       global: { plugins: [pinia] },
     })
     expect(finale.text()).toContain('VINH DANH CHỦ NHÂN')
-    expect(finale.text()).toContain('Máy giặt cao cấp')
+    expect(finale.text()).toContain('Cây lọc nước')
   })
 
   it('shows public participant count on stage and renders stealth ParticipantsModal with department filter hiding lock status', async () => {
