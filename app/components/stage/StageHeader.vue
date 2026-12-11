@@ -7,98 +7,78 @@ const emit = defineEmits<{
 }>()
 
 const store = useDrawStore()
+
+function isDone(roundId: string, quantity: number) {
+  return (store.wonCountByRound.get(roundId) ?? 0) >= quantity
+}
 </script>
 
 <template>
-  <header class="w-full px-6 xl:px-10 pt-5 pb-3 flex items-center justify-between gap-4 select-none z-20">
-    <!-- Left: An Cuong Luminous Brand Capsule -->
-    <div class="flex items-center gap-4 shrink-0">
-      <div
-        class="px-3.5 py-2 rounded-xl border border-amber-300/80 bg-black/35 shadow-[0_0_24px_rgba(245,208,97,0.3)] flex items-center"
-      >
-        <img
-          src="/logo.webp"
-          alt="Logo Công ty An Cường"
-          class="h-9 md:h-11 w-auto object-contain"
-        />
-      </div>
-      <div class="hidden sm:flex flex-col">
-        <span class="text-xs md:text-sm font-extrabold tracking-[0.26em] uppercase text-amber-300">
-          CÔNG TY AN CƯỜNG
-        </span>
-        <span class="text-base md:text-xl xl:text-2xl font-black tracking-wide text-white drop-shadow">
-          TIỆC TẤT NIÊN • LUCKY DRAW
+  <header
+    class="relative z-20 w-full px-[3vw] pt-[2.4vh] pb-[1vh] flex items-center justify-between gap-[2vw] select-none transition-opacity duration-700"
+    :class="store.status === 'IDLE' ? 'opacity-100' : 'opacity-55'"
+  >
+    <div class="flex items-center gap-[1.4vw] shrink-0">
+      <img src="/logo.webp" alt="Logo Công ty An Cường" class="h-[5.6vh] w-auto object-contain drop-shadow-[0_0_2vh_rgba(245,208,97,0.35)]" />
+      <div class="flex flex-col leading-tight">
+        <span class="label-caps">Công ty An Cường</span>
+        <span class="font-extrabold text-white tracking-wide" style="font-size: var(--fs-body)">
+          Tiệc Tất Niên · Lucky Draw
         </span>
       </div>
     </div>
 
-    <!-- Center: 9-Round Numbered Progress Bar -->
-    <nav
-      aria-label="Tiến độ các lượt quay giải"
-      class="hidden lg:flex items-center gap-1.5 xl:gap-2 px-3.5 py-2 rounded-full bg-black/45 border border-amber-300/30 backdrop-blur-md shadow-lg"
-    >
-      <button
-        v-for="round in store.sortedRounds"
-        :key="round.id"
-        type="button"
-        :disabled="store.status !== 'IDLE' && store.status !== 'REVEALED'"
-        :title="`Lượt ${round.order}: ${round.prizeName}`"
-        :aria-label="`Chuyển tới ${round.tierLabel}: ${round.prizeName}`"
-        class="relative flex items-center justify-center rounded-full text-xs font-black transition-all duration-300 focus-visible:outline-2 focus-visible:outline-amber-300 cursor-pointer disabled:cursor-default"
-        :class="[
-          round.id === store.currentRound.id
-            ? 'h-8 px-3.5 bg-gradient-to-r from-amber-300 to-yellow-400 text-stone-950 shadow-[0_0_18px_rgba(245,208,97,0.85)] scale-105'
-            : (store.wonCountByRound.get(round.id) ?? 0) >= round.quantity
-              ? 'w-8 h-8 bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 hover:bg-emerald-500/40'
-              : 'w-8 h-8 bg-white/10 border border-white/15 text-white/70 hover:bg-white/25 hover:text-white',
-        ]"
-        @click="emit('selectRound', round.id)"
-      >
-        <span v-if="round.id === store.currentRound.id" class="whitespace-nowrap">
-          Lượt {{ round.order }}
-        </span>
-        <span v-else-if="(store.wonCountByRound.get(round.id) ?? 0) >= round.quantity" aria-hidden="true">
-          ✓
-        </span>
-        <span v-else>{{ round.order }}</span>
-      </button>
-    </nav>
-
-    <!-- Right: Pool & Prize Progress Counters -->
-    <div class="flex items-center gap-3 shrink-0">
-      <div
-        v-if="store.isMuted"
-        class="px-3.5 py-2 rounded-xl bg-red-950/85 border border-red-400/60 text-red-200 text-xs md:text-sm font-extrabold tracking-wider uppercase shadow"
-      >
-        Đang tắt tiếng (M)
-      </div>
-
-      <div
-        class="px-4 py-2 rounded-2xl bg-black/45 border border-amber-300/35 backdrop-blur-md flex items-center gap-5 shadow-lg"
-      >
+    <nav aria-label="Tiến độ các lượt quay giải" class="hidden lg:flex items-center">
+      <template v-for="(round, idx) in store.sortedRounds" :key="round.id">
+        <span
+          v-if="idx > 0"
+          aria-hidden="true"
+          class="w-[1.6vw] h-px"
+          :class="isDone(round.id, round.quantity) || round.id === store.currentRound.id ? 'bg-amber-300/70' : 'bg-white/20'"
+        />
         <button
           type="button"
-          aria-label="Mở danh sách người chơi tham gia"
-          class="group flex flex-col items-end text-right hover:brightness-125 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 rounded-lg px-1"
-          @click="emit('openRoster')"
+          :disabled="store.status !== 'IDLE' && store.status !== 'REVEALED'"
+          :title="`Lượt ${round.order}: ${round.prizeName}`"
+          :aria-label="`Chuyển tới ${round.tierLabel}: ${round.prizeName}`"
+          class="flex items-center justify-center rounded-full font-extrabold tabular-nums transition-all duration-500 cursor-pointer disabled:cursor-default focus-visible:outline-2 focus-visible:outline-amber-300"
+          :class="
+            round.id === store.currentRound.id
+              ? 'h-[4.2vh] px-[1.2vw] bg-gradient-to-b from-amber-200 to-amber-400 text-stone-950 shadow-[0_0_2.4vh_rgba(245,208,97,0.7)]'
+              : isDone(round.id, round.quantity)
+                ? 'w-[3.6vh] h-[3.6vh] bg-amber-300/90 text-stone-950'
+                : 'w-[3.6vh] h-[3.6vh] border border-white/35 text-white/60'
+          "
+          style="font-size: var(--fs-label)"
+          @click="emit('selectRound', round.id)"
         >
-          <span class="text-white/65 group-hover:text-amber-200 text-[11px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition">
-            <span>Ứng viên</span>
-            <span class="px-1.5 py-0.2 rounded bg-amber-400/20 border border-amber-300/40 text-[10px] text-amber-200">
-              Xem DS (D)
-            </span>
+          <span v-if="round.id === store.currentRound.id" class="whitespace-nowrap">
+            Lượt {{ round.order }}/{{ store.sortedRounds.length }}
           </span>
-          <span class="font-black text-base md:text-lg xl:text-xl text-amber-200 tabular-nums leading-tight">
-            {{ store.publicParticipants.length }} người
-          </span>
+          <span v-else-if="isDone(round.id, round.quantity)" aria-hidden="true">✓</span>
+          <span v-else>{{ round.order }}</span>
         </button>
-        <div class="w-px h-8 bg-amber-300/25" />
-        <div class="flex flex-col items-end">
-          <span class="text-white/65 text-[11px] md:text-xs font-bold uppercase tracking-wider">Đã trao</span>
-          <span class="font-black text-base md:text-lg xl:text-xl text-white tabular-nums leading-tight">
-            {{ store.totalWonCount }} / {{ store.totalPrizesCount }} giải
-          </span>
-        </div>
+      </template>
+    </nav>
+
+    <div class="flex items-center gap-[2vw] shrink-0 text-right">
+      <button
+        type="button"
+        aria-label="Mở danh sách người chơi tham gia"
+        class="flex flex-col items-end leading-tight cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 rounded-lg"
+        @click="emit('openRoster')"
+      >
+        <span class="label-caps">Tham gia</span>
+        <span class="font-extrabold text-white tabular-nums" style="font-size: var(--fs-body)">
+          {{ store.publicParticipants.length }} người
+        </span>
+      </button>
+      <span class="w-px h-[5vh] bg-amber-300/30" aria-hidden="true" />
+      <div class="flex flex-col items-end leading-tight">
+        <span class="label-caps">Đã trao</span>
+        <span class="font-extrabold text-white tabular-nums" style="font-size: var(--fs-body)">
+          {{ store.totalWonCount }}/{{ store.totalPrizesCount }} giải
+        </span>
       </div>
     </div>
   </header>
