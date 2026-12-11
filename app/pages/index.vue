@@ -235,7 +235,9 @@ function toggleFullscreen() {
 
 function toggleMuteFromStage() {
   store.toggleMute()
-  if (store.isMuted) sound.stopAllSounds()
+  if (!store.isMuted) {
+    sound.unlockAudio()
+  }
   notifyStoreMutated()
 }
 
@@ -267,7 +269,6 @@ function handleRemoteCommand(cmd: RemoteCommand) {
       break
     case 'TOGGLE_MUTE':
       store.toggleMute()
-      if (store.isMuted) sound.stopAllSounds()
       break
     case 'SET_VOLUME':
       store.setSoundVolume(cmd.volume)
@@ -361,6 +362,25 @@ watch(
     if (next === 'DECELERATING' || next === 'DECELERATING_PERSON') sound.duckSpinLoop()
     else if (next === 'TOP5_READY' || next === 'TOP5_ELIMINATING') sound.bedSpinLoop()
     else if (next !== 'SPINNING' && next !== 'SPINNING_PERSON') sound.stopSpinLoop()
+  },
+)
+
+watch(
+  () => store.isMuted,
+  (muted) => {
+    if (muted) {
+      sound.syncOutputGain()
+      sound.stopAllSounds()
+    } else {
+      sound.resumeForStatus(store.status)
+    }
+  },
+)
+
+watch(
+  () => store.soundVolume,
+  () => {
+    sound.syncOutputGain()
   },
 )
 
