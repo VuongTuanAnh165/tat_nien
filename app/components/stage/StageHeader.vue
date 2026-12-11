@@ -21,7 +21,7 @@ function isDone(roundId: string, quantity: number) {
     <div class="flex items-center gap-[1.4vw] shrink-0">
       <img src="/logo.webp" alt="Logo Công ty An Cường" class="h-[5.6vh] w-auto object-contain drop-shadow-[0_0_2vh_rgba(245,208,97,0.35)]" />
       <div class="flex flex-col leading-tight">
-        <span class="label-caps">Công ty An Cường</span>
+        <span class="label-caps">CÔNG TY AN CƯỜNG</span>
         <span class="font-extrabold text-white tracking-wide" style="font-size: var(--fs-body)">
           Tiệc Tất Niên · Lucky Draw
         </span>
