@@ -8,6 +8,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  spotlight: [participantId: string]
 }>()
 
 const store = useDrawStore()
@@ -174,24 +175,35 @@ const filteredParticipants = computed(() => {
               <td class="py-2.5 px-3 font-bold text-white">{{ p.fullName }}</td>
               <td class="py-2.5 px-3 text-amber-200/90">{{ p.department }}</td>
               <td class="py-2.5 px-3 text-right">
-                <span
-                  v-if="historyByParticipantId.get(p.id)?.status === 'won'"
-                  class="inline-flex px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-bold"
-                >
-                  Đã trúng • {{ historyByParticipantId.get(p.id)?.prizeName }}
-                </span>
-                <span
-                  v-else-if="historyByParticipantId.get(p.id)?.status === 'absent'"
-                  class="inline-flex px-3 py-1 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold"
-                >
-                  Vắng mặt
-                </span>
-                <span
-                  v-else
-                  class="inline-flex px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold"
-                >
-                  Đang tham gia
-                </span>
+                <div class="inline-flex items-center justify-end gap-2">
+                  <button
+                    v-if="!historyByParticipantId.get(p.id)"
+                    type="button"
+                    title="Xoay quả cầu 3D phóng to tên người này"
+                    class="px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/30 border border-amber-300/35 text-amber-200 text-xs font-bold cursor-pointer transition"
+                    @click="emit('spotlight', p.id)"
+                  >
+                    Soi 3D
+                  </button>
+                  <span
+                    v-if="historyByParticipantId.get(p.id)?.status === 'won'"
+                    class="inline-flex px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-bold"
+                  >
+                    Đã trúng • {{ historyByParticipantId.get(p.id)?.prizeName }}
+                  </span>
+                  <span
+                    v-else-if="historyByParticipantId.get(p.id)?.status === 'absent'"
+                    class="inline-flex px-3 py-1 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold"
+                  >
+                    Vắng mặt
+                  </span>
+                  <span
+                    v-else
+                    class="inline-flex px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold"
+                  >
+                    Đang tham gia
+                  </span>
+                </div>
               </td>
             </tr>
           </tbody>

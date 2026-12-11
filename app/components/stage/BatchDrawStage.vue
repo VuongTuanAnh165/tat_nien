@@ -85,12 +85,12 @@ function beginSpinAnimation() {
     )
   }, 58)
 
-  // Auto-trigger cascade after 3.0s if operator has not manually hit Space to stop
+    // Auto-trigger cascade after 2.4s so the 3D sphere vortex plays dramatically before shooting firework cards
   autoStopTimer = setTimeout(() => {
     if (store.status === 'SPINNING') {
       store.requestStop()
     }
-  }, 3000)
+  }, 2400)
 }
 
 function lockCardAtIndex(cardIdx: number) {
@@ -191,8 +191,18 @@ onBeforeUnmount(() => {
   <section class="w-full px-6 xl:px-10 py-1 flex flex-col items-center justify-center space-y-4 md:space-y-5">
     <StagePrizeBanner />
 
+    <!-- When SPINNING on full draw: showcase the 3D sphere vortex first before shooting out cards -->
+    <div
+      v-if="store.status === 'SPINNING' && store.redrawingCardIndex === null"
+      class="min-h-[340px] flex flex-col items-center justify-end pb-4 space-y-4"
+    >
+      <div class="px-6 py-2.5 rounded-full bg-black/60 border border-amber-300/60 backdrop-blur-md text-amber-200 font-black text-sm md:text-lg tracking-[0.2em] uppercase shadow-xl animate-pulse">
+        QUẢ CẦU ĐANG QUAY TỐC ĐỘ CAO... SẮP BẮN PHÁO HOA!
+      </div>
+    </div>
+
     <!-- Winner Cards Grid -->
-    <div class="w-full mx-auto grid gap-4 md:gap-5" :class="gridClass">
+    <div v-else class="w-full mx-auto grid gap-4 md:gap-5" :class="gridClass">
       <article
         v-for="(person, idx) in displaySlots"
         :key="idx"

@@ -1,15 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import gsap from 'gsap'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { useDrawStore } from '~/stores/useDrawStore'
-import { cryptoRandomInt } from '~/utils/cryptoRandom'
 import StagePrizeBanner from '~/components/stage/StagePrizeBanner.vue'
 
 const props = defineProps<{
-  onTick: (velocityRatio: number) => void
   onDepartmentLocked: () => void
   onStartPersonSpin: () => void
-  onFinaleRevealed: () => void
 }>()
 
 const emit = defineEmits<{
@@ -18,28 +14,8 @@ const emit = defineEmits<{
   reject: []
 }>()
 
-const ITEM_HEIGHT = 144
-const DEPT_TARGET_INDEX = 32
-const PERSON_TARGET_INDEX = 44
-
-interface ReelRow {
-  key: string
-  title: string
-  subtitle: string
-}
-
 const store = useDrawStore()
-const reelRef = ref<HTMLElement | null>(null)
-const stripLabels = ref<ReelRow[]>([])
-const landedIndex = ref<number>(-1)
-const motionBlurPx = ref(0)
-
-let activeTween: gsap.core.Tween | null = null
-let loopFrame: number | null = null
-let loopOffset = 0
-let lastTickRow = -1
-
-const isGrandFirstPrize = computed(() => store.currentRound.order >= 9)
+let deptTimer: ReturnType<typeof setTimeout> | null = null
 
 const actStep = computed(() => {
   if (store.status === 'SPINNING' || store.status === 'DECELERATING') return 1
@@ -47,268 +23,45 @@ const actStep = computed(() => {
   return 3
 })
 
-const deptCountMap = computed(() => {
-  const counts = new Map<string, number>()
-  for (const p of store.publicParticipants) {
-    counts.set(p.department, (counts.get(p.department) ?? 0) + 1)
-  }
-  return counts
-})
-
-const displayPeers = computed(() =>
+const displayPeersCount = computed(() =>
   store.publicLockedDepartmentPeers.length > 0
-    ? store.publicLockedDepartmentPeers
-    : store.lockedDepartmentPeers,
+    ? store.publicLockedDepartmentPeers.length
+    : store.lockedDepartmentPeers.length,
 )
 
-function killAnimations() {
-  if (activeTween) {
-    activeTween.kill()
-    activeTween = null
+function clearTimers() {
+  if (deptTimer) {
+    clearTimeout(deptTimer)
+    deptTimer = null
   }
-  if (loopFrame !== null && typeof cancelAnimationFrame !== 'undefined') {
-    cancelAnimationFrame(loopFrame)
-    loopFrame = null
-  }
-}
-
-function makeDeptRow(dept: string): ReelRow {
-  const count = deptCountMap.value.get(dept) ?? 0
-  return {
-    key: dept,
-    title: dept,
-    subtitle: count > 0 ? `${count} ỨNG VIÊN` : 'BỘ PHẬN ỨNG VIÊN',
-  }
-}
-
-function pickRandomDept(excludeDepts: string[] = []): string {
-  const pool = store.publicDepartmentsPool.length > 0
-    ? store.publicDepartmentsPool
-    : store.departmentsPool.length > 0
-      ? store.departmentsPool
-      : ['Phòng Kinh doanh', 'QC', 'Kỹ thuật', 'Kế toán']
-  const excludeSet = new Set(excludeDepts)
-  const filtered = pool.length > 1
-    ? pool.filter(d => !excludeSet.has(d))
-    : pool
-  const source = filtered.length > 0 ? filtered : pool
-  return source[cryptoRandomInt(source.length)]!
-}
-
-function pickRandomPeerRow(excludeIds: string[] = []): ReelRow {
-  const peers = displayPeers.value
-  const excludeSet = new Set(excludeIds)
-  const filtered = peers.length > 1
-    ? peers.filter(p => !excludeSet.has(p.id))
-    : peers
-  const source = filtered.length > 0 ? filtered : peers
-  if (source.length === 0) {
-    return { key: 'empty', title: '---', subtitle: store.lockedDepartment ?? '' }
-  }
-  const chosen = source[cryptoRandomInt(source.length)]!
-  return { key: chosen.id, title: chosen.fullName, subtitle: chosen.department }
-}
-
-function buildDeptStrip(count: number, excludeFinal?: string): ReelRow[] {
-  const list: ReelRow[] = []
-  let prev = ''
-  for (let i = 0; i < count; i++) {
-    const exclude = i === count - 1 && excludeFinal ? [prev, excludeFinal] : [prev]
-    const dept = pickRandomDept(exclude)
-    list.push(makeDeptRow(dept))
-    prev = dept
-  }
-  return list
-}
-
-function buildPeerStrip(count: number, excludeIdsFinal: string[] = [], initialPrevKey = ''): ReelRow[] {
-  const peers = displayPeers.value
-  if (peers.length === 1) {
-    // Only 1 candidate in this department -> alternate with a suspense row so rows never duplicate back-to-back
-    const solo = peers[0]!
-    return Array.from({ length: count }, (_, idx) =>
-      idx % 2 === 0
-        ? { key: solo.id, title: solo.fullName, subtitle: solo.department }
-        : { key: `solo-hint-${idx}`, title: store.lockedDepartment ?? 'Ứng viên duy nhất', subtitle: 'ỨNG VIÊN DUY NHẤT BỘ PHẬN' },
-    )
-  }
-
-  if (peers.length === 2) {
-    // Strictly alternate between the 2 members so they never repeat back-to-back
-    const [p0, p1] = peers as [typeof peers[0], typeof peers[0]]
-    let nextIdx = initialPrevKey === p0.id ? 1 : 0
-    return Array.from({ length: count }, () => {
-      const chosen = nextIdx === 0 ? p0 : p1
-      nextIdx = 1 - nextIdx
-      return { key: chosen.id, title: chosen.fullName, subtitle: chosen.department }
-    })
-  }
-
-  const list: ReelRow[] = []
-  let prevKey = initialPrevKey
-  for (let i = 0; i < count; i++) {
-    const exclude = i === count - 1 ? [prevKey, ...excludeIdsFinal] : [prevKey]
-    const row = pickRandomPeerRow(exclude)
-    list.push(row)
-    prevKey = row.key
-  }
-  return list
-}
-
-function runContinuousLoop(items: ReelRow[]) {
-  killAnimations()
-  stripLabels.value = items
-  landedIndex.value = -1
-  loopOffset = 0
-  lastTickRow = 0
-  motionBlurPx.value = 1.5
-
-  const maxScroll = Math.max(1, Math.floor(items.length / 2)) * ITEM_HEIGHT
-  const step = () => {
-    loopOffset += 40
-    if (loopOffset >= maxScroll) loopOffset -= maxScroll
-
-    const row = Math.floor(loopOffset / ITEM_HEIGHT)
-    if (row !== lastTickRow) {
-      lastTickRow = row
-      props.onTick(0.95)
-    }
-    if (reelRef.value) {
-      gsap.set(reelRef.value, { y: -loopOffset, force3D: true })
-    }
-    loopFrame = requestAnimationFrame(step)
-  }
-
-  if (typeof requestAnimationFrame !== 'undefined') {
-    loopFrame = requestAnimationFrame(step)
-  }
-}
-
-function runDeceleration(
-  landingStrip: ReelRow[],
-  targetIndex: number,
-  durationSec: number,
-  startSubOffset: number,
-  onDone: () => void,
-) {
-  killAnimations()
-  stripLabels.value = landingStrip
-  landedIndex.value = targetIndex
-
-  if (!reelRef.value) {
-    onDone()
-    return
-  }
-
-  const startY = -startSubOffset
-  const targetY = -((targetIndex - 1) * ITEM_HEIGHT)
-  const proxy = { y: startY }
-  lastTickRow = 0
-  gsap.set(reelRef.value, { y: startY, force3D: true })
-
-  activeTween = gsap.to(proxy, {
-    y: targetY,
-    duration: durationSec,
-    ease: 'power4.out',
-    onUpdate: () => {
-      const progress = activeTween ? activeTween.progress() : 1
-      motionBlurPx.value = progress < 0.5 ? (1 - progress) * 1.55 : 0
-      const row = Math.floor(Math.abs(proxy.y) / ITEM_HEIGHT)
-      if (row !== lastTickRow) {
-        lastTickRow = row
-        props.onTick(Math.max(0.06, 1 - progress))
-      }
-      if (reelRef.value) {
-        gsap.set(reelRef.value, { y: proxy.y, force3D: true })
-      }
-    },
-    onComplete: () => {
-      motionBlurPx.value = 0
-      onDone()
-    },
-  })
-}
-
-function captureCurrentWindow(fallbackFactory: () => ReelRow): { rows: ReelRow[]; subOffset: number } {
-  const curRow = Math.max(0, Math.floor(loopOffset / ITEM_HEIGHT))
-  const subOffset = loopOffset % ITEM_HEIGHT
-  const rows = [
-    stripLabels.value[curRow] ?? fallbackFactory(),
-    stripLabels.value[curRow + 1] ?? fallbackFactory(),
-    stripLabels.value[curRow + 2] ?? fallbackFactory(),
-  ]
-  return { rows, subOffset }
 }
 
 watch(
   () => store.status,
   (next) => {
-    if (next === 'SPINNING') {
-      // Act 1: Spin departments without adjacent repeats
-      runContinuousLoop(buildDeptStrip(26))
-    } else if (next === 'DECELERATING') {
-      const targetDept = store.lockedDepartment ?? pickRandomDept()
-      const { rows: headRows, subOffset } = captureCurrentWindow(() => makeDeptRow(pickRandomDept([targetDept])))
-      const landing: ReelRow[] = [...headRows]
-      let prev = landing[landing.length - 1]?.key ?? ''
-
-      for (let i = 3; i <= DEPT_TARGET_INDEX + 2; i++) {
-        if (i === DEPT_TARGET_INDEX) {
-          landing.push({ key: targetDept, title: targetDept, subtitle: 'BỘ PHẬN ĐƯỢC KHÓA!' })
-          prev = targetDept
-        } else {
-          const d = pickRandomDept([prev, targetDept])
-          landing.push(makeDeptRow(d))
-          prev = d
+    clearTimers()
+    if (next === 'DECELERATING') {
+      // Vortex slowdown on 3D Sphere before locking department
+      deptTimer = setTimeout(() => {
+        if (store.status === 'DECELERATING') {
+          store.completeDeceleration()
+          props.onDepartmentLocked()
         }
-      }
-
-      runDeceleration(landing, DEPT_TARGET_INDEX, 3.4, subOffset, () => {
-        store.completeDeceleration()
-        props.onDepartmentLocked()
-      })
+      }, 2200)
     } else if (next === 'SPINNING_PERSON') {
       props.onStartPersonSpin()
-      // Act 2: Spin ONLY members of the locked department with zero adjacent repeats
-      runContinuousLoop(buildPeerStrip(28))
-    } else if (next === 'DECELERATING_PERSON') {
-      const winner = store.activeCandidates[0]
-      if (!winner) return
-      const { rows: headRows, subOffset } = captureCurrentWindow(() => pickRandomPeerRow([winner.id]))
-      const landing: ReelRow[] = [...headRows]
-      const tailCount = PERSON_TARGET_INDEX + 3 - headRows.length
-      const lastHeadKey = headRows[headRows.length - 1]?.key ?? ''
-      const generated = buildPeerStrip(tailCount, [winner.id], lastHeadKey)
-      for (let idx = 0; idx < generated.length; idx++) {
-        const globalIdx = idx + headRows.length
-        if (globalIdx === PERSON_TARGET_INDEX) {
-          landing.push({ key: winner.id, title: winner.fullName, subtitle: winner.department })
-        } else {
-          landing.push(generated[idx]!)
-        }
-      }
-
-      const duration = isGrandFirstPrize.value ? 5.4 : 4.6
-      runDeceleration(landing, PERSON_TARGET_INDEX, duration, subOffset, () => {
-        store.completeDeceleration()
-        props.onFinaleRevealed()
-      })
-    } else if (next === 'REVEALED') {
-      killAnimations()
-      motionBlurPx.value = 0
     }
   },
   { immediate: true },
 )
 
 onBeforeUnmount(() => {
-  killAnimations()
+  clearTimers()
 })
 </script>
 
 <template>
   <section class="relative w-full max-w-6xl mx-auto px-6 xl:px-10 py-2 flex flex-col items-center space-y-5">
-    <!-- Persistent Prize Banner (always visible in Act 1, Intermission & Act 2) -->
     <StagePrizeBanner v-if="store.status !== 'REVEALED'" />
 
     <!-- Two-Stage Stepper Header -->
@@ -321,7 +74,7 @@ onBeforeUnmount(() => {
             : 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
         "
       >
-        <span>1. KHÓA BỘ PHẬN</span>
+        <span>1. LỌC SÁNG BỘ PHẬN TRÊN CẦU</span>
         <span v-if="actStep > 1">✓ {{ store.lockedDepartment }}</span>
       </div>
 
@@ -335,59 +88,50 @@ onBeforeUnmount(() => {
             : 'bg-black/45 border-white/20 text-white/65'
         "
       >
-        2. TÌM CHỦ NHÂN {{ store.currentRound.prizeName.toUpperCase() }}
+        2. KHÓA CHỦ NHÂN {{ store.currentRound.prizeName.toUpperCase() }}
       </div>
     </div>
 
-    <!-- STATE A: Department Locked Intermission Banner (Table Cheering Moment!) -->
+    <!-- STATE A: Department Locked Banner over Gold-Highlighted Sphere -->
     <div
       v-if="store.status === 'DEPT_LOCKED'"
-      class="relative w-full rounded-3xl p-8 md:p-12 bg-gradient-to-b from-amber-500/28 via-black/75 to-black/92 border-2 gold-border-glow animate-winner-flash flex flex-col items-center text-center space-y-5 overflow-hidden"
+      class="relative w-full max-w-4xl rounded-3xl p-8 md:p-11 bg-gradient-to-b from-amber-500/26 via-black/75 to-black/90 border-2 gold-border-glow animate-winner-flash flex flex-col items-center text-center space-y-5 overflow-hidden"
     >
-      <div class="pointer-events-none absolute -inset-24 stage-sunburst animate-spin-slow opacity-55" />
-
-      <span class="relative z-10 px-5 py-1.5 rounded-full bg-amber-300 text-stone-950 font-black text-xs md:text-sm tracking-[0.22em] uppercase shadow-lg">
-        ĐÃ KHÓA BỘ PHẬN MAY MẮN
+      <span class="px-5 py-1.5 rounded-full bg-amber-300 text-stone-950 font-black text-xs md:text-sm tracking-[0.22em] uppercase shadow-lg">
+        ĐÃ LỌC SÁNG BỘ PHẬN MAY MẮN TRÊN CẦU 3D
       </span>
 
-      <h2 class="relative z-10 text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight uppercase gold-gradient-text vi-display-safe text-balance">
+      <h2 class="text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight uppercase gold-gradient-text vi-display-safe text-balance">
         {{ store.lockedDepartment }}
       </h2>
 
-      <p class="relative z-10 text-lg md:text-2xl text-white/90 font-semibold max-w-3xl text-balance leading-relaxed">
-        Ai trong
+      <p class="text-lg md:text-2xl text-white/90 font-semibold max-w-3xl text-balance leading-relaxed">
+        Toàn bộ
         <strong class="text-amber-300 text-2xl md:text-3xl font-black">
-          {{ displayPeers.length }} thành viên
+          {{ displayPeersCount }} thành viên
         </strong>
-        của <strong class="text-amber-200">{{ store.lockedDepartment }}</strong> sẽ trở thành chủ nhân
+        của <strong class="text-amber-200">{{ store.lockedDepartment }}</strong> đang tỏa sáng trên Quả cầu! Ai sẽ nhận
         <strong class="text-amber-300 whitespace-nowrap">{{ store.currentRound.prizeName }}</strong>?
       </p>
 
       <button
         type="button"
-        class="relative z-10 btn-gold-shimmer whitespace-nowrap mt-2 px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-xl md:text-2xl tracking-wider uppercase shadow-[0_0_44px_rgba(245,208,97,0.65)] hover:scale-[1.02] transition cursor-pointer"
+        class="btn-gold-shimmer whitespace-nowrap mt-2 px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-xl md:text-2xl tracking-wider uppercase shadow-[0_0_44px_rgba(245,208,97,0.65)] hover:scale-[1.02] transition cursor-pointer"
         @click="emit('space')"
       >
         QUAY TÌM CHỦ NHÂN (SPACE)
       </button>
     </div>
 
-    <!-- STATE B: Champion Revealed Grand Trophy Stage -->
+    <!-- STATE B: Champion Revealed Trophy Stage -->
     <div
       v-else-if="store.status === 'REVEALED' && store.activeCandidates[0]"
       class="relative w-full rounded-3xl p-8 md:p-12 xl:p-14 bg-gradient-to-b from-amber-500/30 via-black/78 to-black/94 border-2 gold-border-glow animate-winner-flash flex flex-col items-center text-center space-y-6 overflow-hidden"
     >
-      <!-- Rotating Golden Sunburst Aura -->
       <div class="pointer-events-none absolute -inset-32 stage-sunburst animate-spin-slow opacity-70" />
 
       <div class="relative z-10 flex items-center gap-2.5 px-6 py-2 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-400 text-stone-950 font-black text-sm md:text-base tracking-[0.2em] uppercase shadow-xl border border-white">
-        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
-        </svg>
-        <span>VINH DANH CHỦ NHÂN {{ store.currentRound.tierLabel }}</span>
-        <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
-        </svg>
+        <span>★ VINH DANH CHỦ NHÂN {{ store.currentRound.tierLabel }} ★</span>
       </div>
 
       <div class="relative z-10 w-full flex flex-col md:flex-row items-center justify-center gap-8 md:gap-12 pt-2">
@@ -431,38 +175,18 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- STATE C: Active 3-Row Vertical Reel (Act 1 or Act 2, 3 * 144px = 432px) -->
+    <!-- STATE C: 3D Sphere Target Reticle while spinning Act 1 or Act 2 -->
     <template v-else>
-      <div
-        class="relative w-full rounded-3xl bg-black/70 border-2 border-amber-300/55 shadow-[0_28px_80px_rgba(0,0,0,0.85)] overflow-hidden"
-        style="height: 432px"
-      >
+      <div class="relative h-[320px] w-full flex items-center justify-center pointer-events-none">
         <div
-          class="absolute inset-x-3 top-[144px] h-[144px] rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-400/18 via-amber-300/26 to-amber-400/18 gold-border-glow pointer-events-none z-10 flex items-center justify-between px-5"
+          class="relative w-72 h-72 rounded-full border-2 flex items-center justify-center transition-all duration-500"
+          :class="
+            store.status === 'DECELERATING' || store.status === 'DECELERATING_PERSON'
+              ? 'border-amber-300 shadow-[0_0_64px_rgba(245,208,97,0.65)] scale-105'
+              : 'border-amber-300/45'
+          "
         >
-          <span class="text-amber-300 text-2xl md:text-3xl font-black">▶</span>
-          <span class="text-amber-300 text-2xl md:text-3xl font-black">◀</span>
-        </div>
-
-        <div class="w-full h-full slot-mask-fade overflow-hidden">
-          <div
-            ref="reelRef"
-            class="w-full will-change-transform"
-            :style="{ filter: motionBlurPx > 0 ? `blur(${motionBlurPx.toFixed(2)}px)` : 'none' }"
-          >
-            <div
-              v-for="(entry, idx) in stripLabels"
-              :key="`${entry.key}-${idx}`"
-              class="w-full h-[144px] px-12 md:px-16 flex flex-col items-center justify-center text-center select-none"
-            >
-              <p class="text-3xl sm:text-4xl xl:text-[54px] font-black tracking-tight text-white vi-display-safe truncate max-w-full">
-                {{ entry.title }}
-              </p>
-              <span class="mt-1.5 text-xs md:text-base font-extrabold uppercase tracking-[0.2em] text-amber-300/90">
-                {{ entry.subtitle }}
-              </span>
-            </div>
-          </div>
+          <div class="absolute inset-4 rounded-full border border-dashed border-amber-200/45 animate-spin-slow" />
         </div>
       </div>
 
@@ -481,8 +205,8 @@ onBeforeUnmount(() => {
         >
           {{
             store.status === 'DECELERATING'
-              ? 'Đang khóa bộ phận may mắn...'
-              : 'Trống dồn... Chủ nhân sắp lộ diện!'
+              ? 'Bão sáng đang khóa Bộ phận...'
+              : 'Trống dồn... Đang khóa hồng tâm chủ nhân!'
           }}
         </p>
       </div>

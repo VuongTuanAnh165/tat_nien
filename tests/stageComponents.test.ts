@@ -7,6 +7,7 @@ import PrizeShowcase from '~/components/stage/PrizeShowcase.vue'
 import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
 import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
+import Top5FinaleStage from '~/components/stage/Top5FinaleStage.vue'
 import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
 import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
 import PrizeConfigPanel from '~/components/admin/PrizeConfigPanel.vue'
@@ -186,5 +187,40 @@ describe('Stage LED presentation components', () => {
     await pickBtn.trigger('click')
 
     expect(store.sortedRounds[0]?.presetWinnerIds).toEqual(['emp-2'])
+  })
+
+  it('renders Top5FinaleStage in TOP5_READY with 5 finalists and in REVEALED with champion trophy', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+
+    store.setParticipants([
+      { id: 'f1', fullName: 'Ứng Viên 1', department: 'BLĐ', enabled: true },
+      { id: 'f2', fullName: 'Ứng Viên 2', department: 'QC', enabled: true },
+      { id: 'f3', fullName: 'Ứng Viên 3', department: 'Kế toán', enabled: true },
+      { id: 'f4', fullName: 'Ứng Viên 4', department: 'Kỹ thuật', enabled: true },
+      { id: 'f5', fullName: 'Ứng Viên 5', department: 'Kho vận', enabled: true },
+    ])
+    store.selectRound('round-9-nhat-washer')
+    store.startSpin(1_000)
+    store.requestStop(2_200)
+    store.completeDeceleration()
+
+    const top5Ready = mount(Top5FinaleStage, {
+      props: { onEliminateStep: () => {}, onFinaleRevealed: () => {} },
+      global: { plugins: [pinia] },
+    })
+    expect(top5Ready.text()).toContain('Ứng Viên 1')
+    expect(top5Ready.text()).toContain('Ứng Viên 5')
+    expect(top5Ready.text()).toContain('BẮT ĐẦU LOẠI TRỪ')
+
+    store.startTop5Elimination(3_000)
+    store.completeTop5Elimination()
+    const top5Won = mount(Top5FinaleStage, {
+      props: { onEliminateStep: () => {}, onFinaleRevealed: () => {} },
+      global: { plugins: [pinia] },
+    })
+    expect(top5Won.text()).toContain('VINH DANH NHÀ VÔ ĐỊCH')
+    expect(top5Won.text()).toContain(store.activeCandidates[0]!.fullName)
   })
 })
