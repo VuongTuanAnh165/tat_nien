@@ -9,6 +9,7 @@ import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
 import Top5FinaleStage from '~/components/stage/Top5FinaleStage.vue'
 import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
+import StageControlDock from '~/components/stage/StageControlDock.vue'
 import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
 import PrizeConfigPanel from '~/components/admin/PrizeConfigPanel.vue'
 
@@ -226,5 +227,30 @@ describe('Stage LED presentation components', () => {
     })
     expect(top5Won.text()).toContain('VINH DANH NHÀ VÔ ĐỊCH')
     expect(top5Won.text()).toContain(store.activeCandidates[0]!.fullName)
+  })
+
+  it('keeps operator controls in the hidden dock: per-card absent buttons for a revealed batch', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+    store.setParticipants([
+      { id: 'b1', fullName: 'Người Một', department: 'QC', enabled: true },
+      { id: 'b2', fullName: 'Người Hai', department: 'QC', enabled: true },
+      { id: 'b3', fullName: 'Người Ba', department: 'Kho', enabled: true },
+      { id: 'b4', fullName: 'Người Bốn', department: 'Kho', enabled: true },
+    ])
+    store.selectRound('round-1-kk-glass')
+    store.startSpin(1_000)
+    store.requestStop(2_200)
+    store.completeDeceleration()
+
+    const dock = mount(StageControlDock, { props: { visible: false }, global: { plugins: [pinia] } })
+    expect(dock.classes()).toContain('opacity-0')
+    expect(dock.text()).toContain('Vắng #1')
+    expect(dock.text()).toContain('Vắng #3')
+    expect(dock.text()).not.toContain('Vắng mặt')
+
+    await dock.findAll('button').find(b => b.text().startsWith('Vắng #2'))!.trigger('click')
+    expect(dock.emitted('rejectCard')).toEqual([[1]])
   })
 })

@@ -37,7 +37,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-[5vw] pt-[6vh]">
+  <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-[5vw] pt-[10vh]">
     <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_53%,rgba(10,0,2,0.7)_0%,rgba(10,0,2,0.35)_45%,transparent_78%)]" />
     <div
       class="absolute left-1/2 top-[53%] w-[150vh] h-[150vh] -translate-x-1/2 -translate-y-1/2 pointer-events-none"

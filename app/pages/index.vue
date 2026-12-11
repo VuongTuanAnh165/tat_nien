@@ -64,7 +64,7 @@ const isSphereDimmed = computed(() => {
 const sphereLayout = computed(() => {
   const status = store.status
   if (status === 'IDLE') {
-    if (store.spotlightParticipantId) return { x: 0.5, y: 0.5, r: 0.4 }
+    if (store.spotlightParticipantId) return { x: 0.5, y: 0.47, r: 0.35 }
     if (store.isSphereFullView) return { x: 0.5, y: 0.54, r: 0.43 }
     return { x: 0.69, y: 0.54, r: 0.36 }
   }
@@ -74,7 +74,7 @@ const sphereLayout = computed(() => {
   ) {
     return { x: 0.5, y: 0.62, r: 0.27 }
   }
-  return { x: 0.5, y: 0.53, r: 0.38 }
+  return { x: 0.5, y: 0.56, r: 0.36 }
 })
 
 const vignetteOpacity = computed(() => {

@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
     <template v-else-if="store.status === 'TOP5_READY' || store.status === 'TOP5_ELIMINATING' || store.status === 'REVEALED'">
       <p class="absolute inset-x-0 top-[12vh] text-center label-caps">{{ arenaCaption }}</p>
 
-      <div class="absolute inset-x-[3vw] top-[19vh] bottom-[20vh] flex items-stretch justify-center gap-[1.4vw]">
+      <div class="absolute inset-x-[3vw] top-[18vh] bottom-[23vh] flex items-stretch justify-center gap-[1.4vw]">
         <article
           v-for="(person, idx) in store.top5Finalists"
           :key="person.id"
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
           class="solid-card relative flex-1 max-w-[19vw] px-[1.2vw] py-[3vh] flex flex-col items-center justify-center text-center transition-all duration-500"
           :class="
             eliminatedSet.has(person.id)
-              ? 'opacity-20 grayscale translate-y-[5vh]'
+              ? 'brightness-[0.4] grayscale translate-y-[5vh]'
               : spotlightId === person.id
                 ? 'is-won scale-[1.04] z-10'
                 : ''
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
           <p class="mt-[1vh] font-semibold text-white/70 text-balance-safe" style="font-size: var(--fs-body)">
             {{ person.department }}
           </p>
-          <span v-if="eliminatedSet.has(person.id)" class="absolute bottom-[2vh] label-caps text-white/60!">Dừng bước</span>
+          <span v-if="eliminatedSet.has(person.id)" class="absolute bottom-[2vh] label-caps text-white!">Dừng bước</span>
         </article>
       </div>
     </template>

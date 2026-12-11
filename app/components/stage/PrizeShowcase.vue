@@ -25,11 +25,9 @@ const spotlightPerson = computed(() => {
     <!-- Spotlight search: sphere takes the centre, name banner sits below it -->
     <Transition name="fade">
       <div v-if="spotlightPerson" class="absolute inset-x-0 bottom-[5vh] flex flex-col items-center text-center px-[6vw]">
+        <!-- The name itself is zoomed on the sphere; the banner adds context, not a duplicate -->
         <p class="label-caps">Tìm thấy trên quả cầu</p>
-        <p class="font-extrabold gold-gradient-text vi-display-safe text-balance-safe" style="font-size: var(--fs-display)">
-          {{ spotlightPerson.fullName }}
-        </p>
-        <p class="font-semibold text-[var(--ink-2)]" style="font-size: var(--fs-body)">
+        <p class="font-semibold text-white/85" style="font-size: var(--fs-title)">
           {{ spotlightPerson.department }}
         </p>
       </div>

@@ -85,6 +85,7 @@ const zoom = { t: 0 }
 const morph = { t: 0 }
 const dim = { v: props.dimmed ? 1 : 0 }
 let morphDept: string | null = null
+let memberScale = 1.25
 let builtForHeight = 0
 let fontScale = 1
 let tickAccumulator = 0
@@ -180,6 +181,8 @@ function rebuildSphere() {
 function buildSubSphere(department: string) {
   subPointById.clear()
   const memberIds = props.participants.filter(p => p.department === department).map(p => p.id)
+  // Fewer members => more room: grow labels so a small department reads from the back of the hall
+  memberScale = memberIds.length <= 30 ? 1.7 : memberIds.length <= 60 ? 1.4 : 1.2
   for (const pt of buildFibonacciSphere(memberIds)) subPointById.set(pt.id, pt)
 }
 
@@ -329,7 +332,7 @@ function renderFrame() {
       }
     }
 
-    const dimFactor = 1 - 0.8 * dim.v
+    const dimFactor = 1 - 0.9 * dim.v
 
     for (const d of dustParticles) {
       d.x = (d.x + d.vx + 1) % 1
@@ -366,8 +369,8 @@ function renderFrame() {
         if (sub) {
           p = lerpSpherePoint(pt, sub, mt)
         } else {
-          radiusMul = 1 + 0.9 * mt
-          alphaMul = (1 - mt) * (1 - mt)
+          radiusMul = 1 + 0.6 * mt
+          alphaMul = Math.pow(1 - mt, 3)
         }
       }
       return {
@@ -407,7 +410,7 @@ function renderFrame() {
       if (!sprite) continue
       const a = Math.pow(depthNorm, 2.2) * baseAlpha
       if (a < 0.03) continue
-      const scale = node.scale * (isMember ? 1.25 : 1)
+      const scale = node.scale * (isMember ? 1 + (memberScale - 1) * mt : 1)
       const drawW = sprite.width * scale
       const drawH = sprite.height * scale
       ctx.globalAlpha = Math.min(1, a)
