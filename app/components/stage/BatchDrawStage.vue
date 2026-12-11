@@ -18,7 +18,6 @@ const sfx = useStageSound()
 const cardRefs = ref<Array<HTMLElement | null>>([])
 const lockedFlags = ref<boolean[]>([])
 
-let autoStopTimer: ReturnType<typeof setTimeout> | null = null
 const timers: Array<ReturnType<typeof setTimeout>> = []
 const tweens: gsap.core.Animation[] = []
 let runId = 0
@@ -35,10 +34,6 @@ function compactFontPx(): number {
 }
 
 function clearTimers() {
-  if (autoStopTimer) {
-    clearTimeout(autoStopTimer)
-    autoStopTimer = null
-  }
   while (timers.length > 0) clearTimeout(timers.pop())
   while (tweens.length > 0) tweens.pop()?.kill()
 }
@@ -67,20 +62,12 @@ function beginSpin() {
   clearTimers()
   const redrawIdx = store.redrawingCardIndex
   lockedFlags.value = store.activeCandidates.map((_, idx) => redrawIdx !== null && idx !== redrawIdx)
-  // The sphere spins briefly, then brakes and starts handing names out on its own
-  autoStopTimer = setTimeout(() => {
-    if (store.status === 'SPINNING') store.requestStop()
-  }, redrawIdx !== null ? 1600 : 2400)
 }
 
 // One name at a time: the sphere turns it to the front, it glows, lifts off and flies into its card.
 // The next lock starts while the previous name is still in the air, so the rhythm never stalls.
 async function pluckNames() {
   const token = ++runId
-  if (autoStopTimer) {
-    clearTimeout(autoStopTimer)
-    autoStopTimer = null
-  }
   const redrawIdx = store.redrawingCardIndex
   const indices = redrawIdx !== null ? [redrawIdx] : store.activeCandidates.map((_, idx) => idx)
   if (redrawIdx === null) lockedFlags.value = store.activeCandidates.map(() => false)

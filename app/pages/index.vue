@@ -166,8 +166,6 @@ function triggerSpace() {
   if (before === 'IDLE' && after === 'SPINNING') {
     confetti.clearConfetti()
     sound.playSpinLoop()
-  } else if (before === 'SPINNING' && after === 'DECELERATING') {
-    sound.stopSpinLoop()
   }
 }
 
@@ -358,8 +356,11 @@ const { isCursorHidden } = useStageHotkeys({
 watch(
   () => store.status,
   (next) => {
-    if (next !== 'SPINNING' && next !== 'SPINNING_PERSON') sound.stopSpinLoop()
-    if (next !== 'SPINNING_PERSON' && next !== 'DECELERATING_PERSON') sound.stopDrumroll()
+    // Full while spinning, low under braking and plucks, a bed while the top-5 finalists face off,
+    // fading out whenever names are revealed
+    if (next === 'DECELERATING' || next === 'DECELERATING_PERSON') sound.duckSpinLoop()
+    else if (next === 'TOP5_READY' || next === 'TOP5_ELIMINATING') sound.bedSpinLoop()
+    else if (next !== 'SPINNING' && next !== 'SPINNING_PERSON') sound.stopSpinLoop()
   },
 )
 
@@ -403,11 +404,21 @@ function onFinaleDeptLocked() {
 }
 
 function onFinalePersonSpin() {
-  sound.playDrumroll()
+  sound.playSpinLoop()
+}
+
+// Each sweep dips the music so the walking light and heartbeat carry it; it returns between eliminations
+function onEliminateStep(isFinalDuel: boolean) {
+  sound.duckSpinLoop()
+  sound.playEliminationStep(isFinalDuel)
+}
+
+function onEliminateDrop(isLast: boolean) {
+  sound.playEliminationDrop()
+  if (!isLast) sound.bedSpinLoop(1)
 }
 
 function onFinaleRevealed() {
-  sound.stopDrumroll()
   sound.playWinFanfare('finale')
   confetti.fireGrandFinaleFireworks()
 }
@@ -476,8 +487,8 @@ onBeforeUnmount(() => {
 
         <Top5FinaleStage
           v-else-if="store.currentRound.mode === 'top5-finale'"
-          :on-eliminate-step="sound.playEliminationStep"
-          :on-eliminate-drop="sound.playEliminationDrop"
+          :on-eliminate-step="onEliminateStep"
+          :on-eliminate-drop="onEliminateDrop"
           :on-finale-revealed="onFinaleRevealed"
           :eliminate-signal="eliminateSignal"
         />

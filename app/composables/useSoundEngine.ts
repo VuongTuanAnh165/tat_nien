@@ -1,6 +1,6 @@
 import { inject, onBeforeUnmount } from 'vue'
 
-type SoundKey = 'spin-loop' | 'drumroll' | 'win-fanfare'
+type SoundKey = 'spin-loop' | 'win-fanfare'
 
 export const STAGE_SOUND_KEY = 'stageSound'
 
@@ -23,11 +23,10 @@ export function useSoundEngine(
   let reverbIn: ConvolverNode | null = null
   let noiseBuffer: AudioBuffer | null = null
   const pluckBuffers = new Map<number, AudioBuffer>()
-  let drumrollTimer: ReturnType<typeof setInterval> | null = null
   let sparkleTimer: ReturnType<typeof setInterval> | null = null
   let windNodes: { src: AudioBufferSourceNode; lfo: OscillatorNode; gain: GainNode; drones: OscillatorNode[] } | null = null
   const customBuffers = new Map<SoundKey, AudioBuffer>()
-  const activeCustomSources = new Map<SoundKey, AudioBufferSourceNode>()
+  const activeCustomSources = new Map<SoundKey, { src: AudioBufferSourceNode; gain: GainNode }>()
   let customPreloaded = false
 
   function getResolvedVolume(): number {
@@ -105,8 +104,8 @@ export function useSoundEngine(
 
   function preloadOptionalMp3s(audioCtx: AudioContext) {
     const candidates: Array<[SoundKey, string]> = [
-      ['spin-loop', '/sounds/spin-loop.mp3'],
-      ['drumroll', '/sounds/drumroll.mp3'],
+      // WAV, not MP3: MP3 encoder padding would put a gap at every loop seam
+      ['spin-loop', '/sounds/spin-loop.wav'],
       ['win-fanfare', '/sounds/win-fanfare.mp3'],
     ]
     for (const [key, url] of candidates) {
@@ -114,7 +113,13 @@ export function useSoundEngine(
         .then(res => (res.ok && res.headers.get('content-type')?.includes('audio') ? res.arrayBuffer() : null))
         .then(buf => (buf ? audioCtx.decodeAudioData(buf) : null))
         .then((decoded) => {
-          if (decoded) customBuffers.set(key, decoded)
+          if (!decoded) return
+          customBuffers.set(key, decoded)
+          // The first Space press both starts loading and starts the spin: let the music take over once ready
+          if (key === 'spin-loop' && wantedLevel > 0) {
+            stopSpinBed()
+            playCustomBuffer('spin-loop', true, wantedLevel)
+          }
         })
         .catch(() => {
           // Optional override absent -> synthesized sound plays seamlessly
@@ -122,33 +127,49 @@ export function useSoundEngine(
     }
   }
 
-  function playCustomBuffer(key: SoundKey, loop = false): boolean {
+  function playCustomBuffer(key: SoundKey, loop = false, level = 0.9): boolean {
     if (isMutedGetter()) return false
     const graph = ensureAudioGraph()
     const buf = customBuffers.get(key)
     if (!graph || !buf) return false
 
     stopCustomBuffer(key)
+    const now = graph.audioCtx.currentTime
     const src = graph.audioCtx.createBufferSource()
     const gain = graph.audioCtx.createGain()
     src.buffer = buf
     src.loop = loop
-    gain.gain.value = 0.9
+    // Loops ease in over 80 ms so the first bar never clicks
+    gain.gain.setValueAtTime(loop ? 0.0001 : level, now)
+    if (loop) gain.gain.exponentialRampToValueAtTime(level, now + 0.08)
     src.connect(gain)
     gain.connect(graph.outputNode)
     src.start()
-    activeCustomSources.set(key, src)
+    activeCustomSources.set(key, { src, gain })
     return true
   }
 
-  function stopCustomBuffer(key: SoundKey) {
-    const existing = activeCustomSources.get(key)
-    if (existing) {
-      try {
-        existing.stop()
-      } catch {}
-      activeCustomSources.delete(key)
-    }
+  /** Glide a playing custom sound toward a level (time constant tc); false when it is not playing. */
+  function glideCustom(key: SoundKey, level: number, tc: number, delaySec = 0): boolean {
+    const active = activeCustomSources.get(key)
+    if (!active) return false
+    const param = active.gain.gain
+    const now = active.src.context.currentTime
+    param.cancelScheduledValues(now)
+    param.setValueAtTime(param.value, now)
+    param.setTargetAtTime(level, now + delaySec, tc)
+    return true
+  }
+
+  function stopCustomBuffer(key: SoundKey, fadeSec = 0) {
+    const active = activeCustomSources.get(key)
+    if (!active) return
+    try {
+      // Five time constants inside the fade, so the stop itself is inaudible
+      if (fadeSec > 0 && glideCustom(key, 0.0001, fadeSec / 5)) active.src.stop(active.src.context.currentTime + fadeSec)
+      else active.src.stop()
+    } catch {}
+    activeCustomSources.delete(key)
   }
 
   function unlockAudio() {
@@ -385,15 +406,36 @@ export function useSoundEngine(
     if (clamped < 0.22) playTone(64, 0.2, 'sine', 0.42, 0, 42, 0.05)
   }
 
+  // The loop file is mastered hot (about -11 dB RMS): these keep it under the compressor and under the effects
+  const MUSIC_LEVEL = 0.7 // sphere spinning
+  const MUSIC_BED = 0.45 // top-5 finalists on stage, MC talking
+  const MUSIC_DUCKED = 0.25 // braking, plucks, elimination sweeps
+  let wantedLevel = 0 // > 0 while a draw wants the music, so a file still loading can join in
+
   function playSpinLoop() {
-    stopSpinLoop()
+    stopSpinLoop(0)
     if (isMutedGetter()) return
-    if (playCustomBuffer('spin-loop', true)) return
+    wantedLevel = MUSIC_LEVEL
+    if (playCustomBuffer('spin-loop', true, MUSIC_LEVEL)) return
     startSpinBed()
   }
 
-  function stopSpinLoop() {
-    stopCustomBuffer('spin-loop')
+  /** Braking and sweeps: the music steps back so ticks, plucks and landings carry the moment. */
+  function duckSpinLoop() {
+    wantedLevel = 0
+    if (!glideCustom('spin-loop', MUSIC_DUCKED, 0.2)) stopSpinBed()
+  }
+
+  /** Between top-5 eliminations the music comes back as a bed; it starts if it is not playing yet. */
+  function bedSpinLoop(delaySec = 0) {
+    if (isMutedGetter()) return
+    wantedLevel = MUSIC_BED
+    if (!glideCustom('spin-loop', MUSIC_BED, 0.4, delaySec)) playCustomBuffer('spin-loop', true, MUSIC_BED)
+  }
+
+  function stopSpinLoop(fadeSec = 1.2) {
+    wantedLevel = 0
+    stopCustomBuffer('spin-loop', fadeSec)
     stopSpinBed()
   }
 
@@ -411,33 +453,8 @@ export function useSoundEngine(
     for (const [f, d] of [[392, 0], [493.88, 0.06], [587.33, 0.12], [783.99, 0.18]] as const) playBell(f, 2.2, 0.2, d)
   }
 
-  function playDrumroll() {
-    stopDrumroll()
-    if (isMutedGetter()) return
-    if (playCustomBuffer('drumroll', true)) return
-
-    let step = 0
-    drumrollTimer = setInterval(() => {
-      if (isMutedGetter()) return
-      const progress = Math.min(1, step / 70)
-      // Soft snare roll swelling under the spin; the hall reverb glues the hits into a roll
-      playNoiseBurst(0.05, 'bandpass', 1500 + progress * 900, 0.1 + progress * 0.16, 0, 0.35)
-      if (step % 8 === 0) playTone(70, 0.25, 'sine', 0.22 + progress * 0.18, 0, 45, 0.1)
-      step++
-    }, 58)
-  }
-
-  function stopDrumroll() {
-    stopCustomBuffer('drumroll')
-    if (drumrollTimer) {
-      clearInterval(drumrollTimer)
-      drumrollTimer = null
-    }
-  }
-
   function playWinFanfare(tier: 'batch' | 'single' | 'finale' = 'single') {
     stopSpinLoop()
-    stopDrumroll()
     if (isMutedGetter()) return
     if (playCustomBuffer('win-fanfare', false)) return
 
@@ -490,8 +507,7 @@ export function useSoundEngine(
   }
 
   function stopAllSounds() {
-    stopSpinLoop()
-    stopDrumroll()
+    stopSpinLoop(0)
     stopCustomBuffer('win-fanfare')
   }
 
@@ -502,6 +518,8 @@ export function useSoundEngine(
   return {
     unlockAudio,
     playSpinLoop,
+    duckSpinLoop,
+    bedSpinLoop,
     stopSpinLoop,
     playTick,
     playCardLock,
@@ -511,8 +529,6 @@ export function useSoundEngine(
     playLand,
     playHeartbeat,
     playDepartmentLock,
-    playDrumroll,
-    stopDrumroll,
     playWinFanfare,
     playTestSound,
     playSpotlightChime,
