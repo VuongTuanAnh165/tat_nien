@@ -8,7 +8,11 @@ import type {
   StageTheme,
 } from '~~/shared/types/draw'
 import { DEFAULT_PRIZE_ROUNDS } from '~/constants/defaultPrizes'
-import { pickTwoStageWinner, pickWinners } from '~/utils/cryptoRandom'
+import {
+  pickTwoStageWinnerWithPresets,
+  pickWinners,
+  pickWinnersWithPresets,
+} from '~/utils/cryptoRandom'
 
 export const MIN_SPIN_DURATION_MS = 1_000
 
@@ -206,6 +210,21 @@ export const useDrawStore = defineStore(
       return selectRound(next.id)
     }
 
+    function reservedIdsForOtherRounds(excludeRoundId: string): Set<string> {
+      const reserved = new Set<string>()
+      for (const r of rounds.value) {
+        if (r.id === excludeRoundId) continue
+        const wonCount = wonCountByRound.value.get(r.id) ?? 0
+        if (wonCount >= r.quantity) continue
+        for (const id of r.presetWinnerIds ?? []) {
+          if (!excludedParticipantIds.value.has(id)) {
+            reserved.add(id)
+          }
+        }
+      }
+      return reserved
+    }
+
     function startSpin(nowMs = Date.now()): boolean {
       lastError.value = null
       if (status.value !== 'IDLE') return false
@@ -218,19 +237,22 @@ export const useDrawStore = defineStore(
       }
 
       const pool = eligibleParticipants.value
+      const presetIds = round.presetWinnerIds ?? []
+      const reserved = reservedIdsForOtherRounds(round.id)
+
       try {
         if (round.mode === 'batch') {
-          activeCandidates.value = pickWinners(pool, slots)
+          activeCandidates.value = pickWinnersWithPresets(pool, slots, presetIds, reserved)
           lockedDepartment.value = null
           lockedDepartmentPeers.value = []
           departmentsPool.value = []
         } else if (round.mode === 'single') {
-          activeCandidates.value = pickWinners(pool, 1)
+          activeCandidates.value = pickWinnersWithPresets(pool, 1, presetIds, reserved)
           lockedDepartment.value = null
           lockedDepartmentPeers.value = []
           departmentsPool.value = []
         } else {
-          const picked = pickTwoStageWinner(pool)
+          const picked = pickTwoStageWinnerWithPresets(pool, presetIds, reserved)
           activeCandidates.value = [picked.winner]
           lockedDepartment.value = picked.department
           lockedDepartmentPeers.value = picked.departmentPeers
@@ -367,7 +389,10 @@ export const useDrawStore = defineStore(
         return false
       }
 
-      const [replacement] = pickWinners(candidatePool, 1)
+      const reserved = reservedIdsForOtherRounds(currentRound.value.id)
+      const nonReservedCandidates = candidatePool.filter(p => !reserved.has(p.id))
+      const pickPool = nonReservedCandidates.length > 0 ? nonReservedCandidates : candidatePool
+      const [replacement] = pickWinners(pickPool, 1)
       history.value = [...history.value, createRecord(target, 'absent', nowMs)]
 
       const nextActive = [...activeCandidates.value]
@@ -405,11 +430,16 @@ export const useDrawStore = defineStore(
     }
 
     function updateRounds(nextRounds: PrizeRound[]) {
-      rounds.value = nextRounds.map((r, idx) => ({
-        ...r,
-        order: idx + 1,
-        quantity: Math.max(1, Math.trunc(Number(r.quantity) || 1)),
-      }))
+      rounds.value = nextRounds.map((r, idx) => {
+        const qty = Math.max(1, Math.trunc(Number(r.quantity) || 1))
+        const uniquePresets = Array.from(new Set(r.presetWinnerIds ?? [])).slice(0, qty)
+        return {
+          ...r,
+          order: idx + 1,
+          quantity: qty,
+          presetWinnerIds: uniquePresets,
+        }
+      })
       if (!rounds.value.some(r => r.id === currentRoundId.value) && rounds.value[0]) {
         currentRoundId.value = rounds.value[0].id
       }

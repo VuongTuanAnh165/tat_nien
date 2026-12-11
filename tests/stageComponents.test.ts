@@ -9,6 +9,7 @@ import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
 import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
 import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
+import PrizeConfigPanel from '~/components/admin/PrizeConfigPanel.vue'
 
 describe('Stage LED presentation components', () => {
   it('renders An Cuong branding, active prize round, and escapes HTML payloads safely', () => {
@@ -159,5 +160,31 @@ describe('Stage LED presentation components', () => {
     await deptSelect.setValue('Kế toán')
     expect(modal.text()).toContain('Đỗ Quỳnh Mai')
     expect(modal.text()).not.toContain('Nguyễn Tất Lành')
+  })
+
+  it('allows assigning and removing preset winners per round in PrizeConfigPanel', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+
+    store.setParticipants([
+      { id: 'emp-1', fullName: 'Lê Văn Ước', department: 'Chất lượng 1', enabled: true },
+      { id: 'emp-2', fullName: 'Đỗ Quỳnh Mai', department: 'Kế toán', enabled: true },
+      { id: 'emp-3', fullName: 'Nguyễn Tất Lành', department: 'Chất lượng 1', enabled: false },
+    ])
+
+    const panel = mount(PrizeConfigPanel, { global: { plugins: [pinia] } })
+    const searchInput = panel.find('input[aria-label="Tìm nhân sự gán cho lượt 1"]')
+    expect(searchInput.exists()).toBe(true)
+
+    await searchInput.setValue('Đỗ Quỳnh Mai')
+    // Locked user emp-3 must not appear as selectable
+    expect(panel.text()).toContain('Đỗ Quỳnh Mai')
+
+    const pickBtn = panel.find('[data-test="pick-preset-round-1-kk-glass-emp-2"]')
+    expect(pickBtn.exists()).toBe(true)
+    await pickBtn.trigger('click')
+
+    expect(store.sortedRounds[0]?.presetWinnerIds).toEqual(['emp-2'])
   })
 })

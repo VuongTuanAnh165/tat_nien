@@ -216,4 +216,42 @@ describe('useDrawStore stage FSM & rules', () => {
     expect(store.publicParticipants).toHaveLength(4)
     expect(store.eligibleParticipants).toHaveLength(0)
   })
+
+  it('protects preset winners in later rounds from accidental early wins and falls back to random if preset is absent', () => {
+    const store = useDrawStore()
+    const roster = createSampleRoster(10)
+    store.setParticipants(roster)
+
+    // Reserve emp-10 for Giải Nhất (Round 9), and assign emp-1 (1 of 3 slots) in Round 1
+    const updated = store.rounds.map((r) => {
+      if (r.id === 'round-1-kk-glass') return { ...r, presetWinnerIds: ['emp-1'] }
+      if (r.id === 'round-9-nhat-washer') return { ...r, presetWinnerIds: ['emp-10'] }
+      return r
+    })
+    store.updateRounds(updated)
+
+    // Spin Round 1 (3 winners): emp-1 MUST be in activeCandidates, emp-10 MUST NOT be picked early
+    store.selectRound('round-1-kk-glass')
+    expect(store.startSpin(1_000)).toBe(true)
+    expect(store.activeCandidates.some(p => p.id === 'emp-1')).toBe(true)
+    expect(store.activeCandidates.some(p => p.id === 'emp-10')).toBe(false)
+    store.requestStop(2_200)
+    store.completeDeceleration()
+    store.confirmCurrentWinners(3_000)
+
+    // Spin Round 9 (Giải Nhất): emp-10 MUST be selected via Two-Stage Reveal
+    store.selectRound('round-9-nhat-washer')
+    expect(store.startSpin(4_000)).toBe(true)
+    expect(store.activeCandidates[0]?.id).toBe('emp-10')
+    expect(store.lockedDepartment).toBe(roster[9]!.department)
+    store.requestStop(5_200)
+    store.completeDeceleration()
+    store.advanceTwoStageToPersonSpin(6_000)
+    store.requestStop(7_200)
+    store.completeDeceleration()
+
+    // Suppose emp-10 is absent! Reject & redraw MUST pick a different random winner
+    expect(store.rejectAndRedrawCurrent(8_000)).toBe(true)
+    expect(store.activeCandidates[0]?.id).not.toBe('emp-10')
+  })
 })

@@ -4,7 +4,9 @@ import {
   cryptoRandomInt,
   cryptoShuffle,
   pickTwoStageWinner,
+  pickTwoStageWinnerWithPresets,
   pickWinners,
+  pickWinnersWithPresets,
 } from '~/utils/cryptoRandom'
 
 function makeParticipants(specs: Array<{ dept: string; count: number }>): Participant[] {
@@ -90,5 +92,39 @@ describe('cryptoRandom engine', () => {
     expect(result.departmentPeers).toHaveLength(1)
     expect(result.departmentPeers[0]?.id).toBe('emp-solo')
     expect(result.departmentsPool).toEqual(['Kế toán'])
+  })
+
+  it('includes preset winners, fills remaining slots randomly while avoiding reserved IDs, and shuffles card positions', () => {
+    const pool = makeParticipants([
+      { dept: 'Kỹ thuật', count: 10 },
+    ])
+    const reserved = new Set(['emp-9', 'emp-10'])
+
+    // 1 preset + 3 random out of 4 slots, repeated 40 times -> emp-1 MUST always appear, emp-9/10 never appear, and emp-1 position varies
+    const positions = new Set<number>()
+    for (let i = 0; i < 40; i++) {
+      const winners = pickWinnersWithPresets(pool, 4, ['emp-1'], reserved)
+      expect(winners).toHaveLength(4)
+      expect(new Set(winners.map(w => w.id)).size).toBe(4)
+      const idx = winners.findIndex(w => w.id === 'emp-1')
+      expect(idx).toBeGreaterThanOrEqual(0)
+      positions.add(idx)
+      expect(winners.some(w => w.id === 'emp-9' || w.id === 'emp-10')).toBe(false)
+    }
+    expect(positions.size).toBeGreaterThan(1)
+  })
+
+  it('supports full preset winners in batch mode and two-stage preset winner', () => {
+    const pool = makeParticipants([
+      { dept: 'BLĐ', count: 2 },
+      { dept: 'Phòng Kinh doanh', count: 5 },
+    ])
+
+    const batch = pickWinnersWithPresets(pool, 3, ['emp-1', 'emp-3', 'emp-5'], new Set())
+    expect(new Set(batch.map(w => w.id))).toEqual(new Set(['emp-1', 'emp-3', 'emp-5']))
+
+    const finale = pickTwoStageWinnerWithPresets(pool, ['emp-2'], new Set(['emp-4']))
+    expect(finale.winner.id).toBe('emp-2')
+    expect(finale.department).toBe('BLĐ')
   })
 })

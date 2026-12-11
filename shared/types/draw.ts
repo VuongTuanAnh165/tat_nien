@@ -27,6 +27,7 @@ export interface PrizeRound {
   unitValue: number
   imageUrl: string
   mode: StageMode
+  presetWinnerIds?: string[]
 }
 
 export interface DrawRecord {
