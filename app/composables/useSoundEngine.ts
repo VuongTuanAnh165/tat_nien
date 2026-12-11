@@ -511,6 +511,36 @@ export function useSoundEngine(
     stopCustomBuffer('win-fanfare')
   }
 
+  function syncOutputGain() {
+    if (!ctx || !masterGain) return
+    if (!isMutedGetter() && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+    masterGain.gain.setTargetAtTime(getResolvedVolume(), ctx.currentTime, 0.02)
+  }
+
+  function resumeForStatus(status: DrawStatus): boolean {
+    syncOutputGain()
+    if (isMutedGetter()) return false
+
+    if (status === 'SPINNING' || status === 'SPINNING_PERSON') {
+      playSpinLoop()
+      return true
+    }
+    if (status === 'TOP5_READY' || status === 'TOP5_ELIMINATING') {
+      bedSpinLoop()
+      return true
+    }
+    if (status === 'DECELERATING' || status === 'DECELERATING_PERSON') {
+      wantedLevel = MUSIC_DUCKED
+      if (!glideCustom('spin-loop', MUSIC_DUCKED, 0.2)) {
+        playCustomBuffer('spin-loop', true, MUSIC_DUCKED)
+      }
+      return true
+    }
+    return false
+  }
+
   onBeforeUnmount(() => {
     stopAllSounds()
   })
@@ -534,6 +564,8 @@ export function useSoundEngine(
     playSpotlightChime,
     playEliminationStep,
     playEliminationDrop,
+    syncOutputGain,
+    resumeForStatus,
     stopAllSounds,
   }
 }
