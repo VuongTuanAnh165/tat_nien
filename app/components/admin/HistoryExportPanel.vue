@@ -83,13 +83,13 @@ function handleResetHistory() {
       <table class="w-full text-left text-sm">
         <thead class="bg-black/70 text-xs uppercase text-white/60">
           <tr>
-            <th class="py-3 px-4">Thời gian</th>
+            <th class="py-3 px-4 whitespace-nowrap">Thời gian</th>
             <th class="py-3 px-4">Hạng giải</th>
             <th class="py-3 px-4">Phần quà</th>
             <th class="py-3 px-4">Họ và tên</th>
             <th class="py-3 px-4">Bộ phận</th>
-            <th class="py-3 px-4">Trạng thái</th>
-            <th class="py-3 px-4 text-right">Thao tác</th>
+            <th class="py-3 px-4 whitespace-nowrap">Trạng thái</th>
+            <th class="py-3 px-4 text-right whitespace-nowrap">Thao tác</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/10">
@@ -101,9 +101,9 @@ function handleResetHistory() {
             <td class="py-3 px-4 text-white">{{ rec.prizeName }}</td>
             <td class="py-3 px-4 font-black text-white">{{ rec.participant.fullName }}</td>
             <td class="py-3 px-4 text-white/80">{{ rec.participant.department }}</td>
-            <td class="py-3 px-4">
+            <td class="py-3 px-4 whitespace-nowrap">
               <span
-                class="px-2.5 py-1 rounded-full text-xs font-bold"
+                class="inline-flex whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold"
                 :class="
                   rec.status === 'won'
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
@@ -113,10 +113,10 @@ function handleResetHistory() {
                 {{ rec.status === 'won' ? 'Đã nhận giải' : 'Vắng mặt' }}
               </span>
             </td>
-            <td class="py-3 px-4 text-right">
+            <td class="py-3 px-4 text-right whitespace-nowrap">
               <button
                 type="button"
-                class="px-3 py-1 rounded-lg bg-white/10 hover:bg-amber-400/25 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer transition"
+                class="whitespace-nowrap px-3 py-1 rounded-lg bg-white/10 hover:bg-amber-400/25 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer transition"
                 @click="handleUndo(rec.id)"
               >
                 Hoàn tác (Undo)
