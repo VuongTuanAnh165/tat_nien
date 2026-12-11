@@ -11,6 +11,8 @@ export interface StageHotkeyHandlers {
   onOpenAdmin: () => void
   onToggleRoster?: () => void
   onCloseModal?: () => void
+  onOpenSearch?: () => void
+  onToggleFullSphere?: () => void
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -95,6 +97,14 @@ export function dispatchStageKeyEvent(
       return true
     case 'Escape':
       handlers.onCloseModal?.()
+      return true
+    case 'Slash':
+      event.preventDefault()
+      handlers.onOpenSearch?.()
+      return true
+    case 'KeyV':
+      event.preventDefault()
+      handlers.onToggleFullSphere?.()
       return true
     default:
       return false

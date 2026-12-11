@@ -14,6 +14,8 @@ describe('dispatchStageKeyEvent', () => {
       onOpenAdmin: vi.fn(),
       onToggleRoster: vi.fn(),
       onCloseModal: vi.fn(),
+      onOpenSearch: vi.fn(),
+      onToggleFullSphere: vi.fn(),
     }
   }
 
@@ -55,6 +57,12 @@ describe('dispatchStageKeyEvent', () => {
 
     dispatchStageKeyEvent(new KeyboardEvent('keydown', { code: 'Escape' }), handlers)
     expect(handlers.onCloseModal).toHaveBeenCalledTimes(1)
+
+    dispatchStageKeyEvent(new KeyboardEvent('keydown', { code: 'Slash' }), handlers)
+    expect(handlers.onOpenSearch).toHaveBeenCalledTimes(1)
+
+    dispatchStageKeyEvent(new KeyboardEvent('keydown', { code: 'KeyV' }), handlers)
+    expect(handlers.onToggleFullSphere).toHaveBeenCalledTimes(1)
   })
 
   it('ignores shortcuts when focus is inside an input or textarea', () => {

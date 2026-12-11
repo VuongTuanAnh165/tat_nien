@@ -329,6 +329,25 @@ export function useSoundEngine(
     playTone(783.99, 0.52, 'triangle', 0.38, 0.24)
   }
 
+  function playSpotlightChime() {
+    unlockAudio()
+    if (isMutedGetter()) return
+    playTone(783.99, 0.28, 'sine', 0.34, 0)
+    playTone(1046.5, 0.45, 'triangle', 0.36, 0.08)
+    playTone(1567.98, 0.55, 'sine', 0.22, 0.15)
+  }
+
+  function playEliminationStep(isFinalDuel = false) {
+    if (isMutedGetter()) return
+    if (isFinalDuel) {
+      playTone(392, 0.22, 'triangle', 0.38)
+      playNoiseBurst(0.035, 'bandpass', 1600, 0.28)
+    } else {
+      playTone(660, 0.08, 'triangle', 0.28)
+      playNoiseBurst(0.018, 'bandpass', 2400, 0.16)
+    }
+  }
+
   function stopAllSounds() {
     stopSpinLoop()
     stopDrumroll()
@@ -350,6 +369,8 @@ export function useSoundEngine(
     stopDrumroll,
     playWinFanfare,
     playTestSound,
+    playSpotlightChime,
+    playEliminationStep,
     stopAllSounds,
   }
 }
