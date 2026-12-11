@@ -1,4 +1,5 @@
 import { inject, onBeforeUnmount } from 'vue'
+import type { DrawStatus } from '~~/shared/types/draw'
 
 type SoundKey = 'spin-loop' | 'win-fanfare'
 
