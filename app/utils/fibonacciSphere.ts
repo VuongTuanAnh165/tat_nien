@@ -155,3 +155,28 @@ export function searchParticipantsAccentInsensitive(
   }
   return matches
 }
+
+/** Above this a department keeps the Fibonacci sphere; at or below it, names ride even rings. */
+export const RING_LAYOUT_MAX = 35
+const RING_SIZE = 7
+const RING_GAP_Y = 0.22
+
+/**
+ * Carousel layout for a small group: up to 5 rings close to the equator, names evenly spaced.
+ * Every ring has (almost) the same radius, so all names travel at the same speed when it spins.
+ */
+export function buildRingLayout(ids: readonly string[]): SpherePoint3D[] {
+  const n = ids.length
+  if (n === 0) return []
+  const bands = Math.min(5, Math.ceil(n / RING_SIZE))
+  const perBand = Math.ceil(n / bands)
+  return ids.map((id, i) => {
+    const band = Math.floor(i / perBand)
+    const inBand = Math.min(perBand, n - band * perBand)
+    const y = (band - (bands - 1) / 2) * RING_GAP_Y
+    const r = Math.sqrt(1 - y * y)
+    // Alternate rings are offset half a step so names never stack vertically
+    const a = ((i % perBand) + (band % 2) * 0.5) * (Math.PI * 2 / inBand)
+    return { id, x: r * Math.cos(a), y, z: r * Math.sin(a) }
+  })
+}

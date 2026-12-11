@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import type { RemoteCommand } from '~~/shared/types/draw'
 import { useDrawStore } from '~/stores/useDrawStore'
-import { useSoundEngine } from '~/composables/useSoundEngine'
+import { STAGE_SOUND_KEY, useSoundEngine } from '~/composables/useSoundEngine'
+import { useStagePluck } from '~/composables/useStagePluck'
+import { fitIdleRadius } from '~/utils/sphereMotion'
 import { useConfetti } from '~/composables/useConfetti'
 import { useStageHotkeys } from '~/composables/useStageHotkeys'
 import { useStageChannel } from '~/composables/useStageChannel'
@@ -20,22 +22,30 @@ import StageControlDock from '~/components/stage/StageControlDock.vue'
 const store = useDrawStore()
 const sound = useSoundEngine(() => store.isMuted, () => store.soundVolume)
 const confetti = useConfetti()
+const pluck = useStagePluck()
+provide(STAGE_SOUND_KEY, sound)
+// Operator presses during the top-5 showdown: each bump eliminates one more finalist
+const eliminateSignal = ref(0)
+const viewport = reactive({ w: 1920, h: 1080 })
+function syncViewport() {
+  viewport.w = window.innerWidth || 1920
+  viewport.h = window.innerHeight || 1080
+}
 const isRosterModalOpen = ref(false)
 const isSearchBarOpen = ref(false)
 let spotlightClearTimer: ReturnType<typeof setTimeout> | null = null
 
 const isAnyOverlayOpen = computed(() => isRosterModalOpen.value || isSearchBarOpen.value)
 
-const sphereTargetId = computed(() => {
-  if (store.status === 'IDLE') return store.spotlightParticipantId
-  if (
-    (store.currentRound.mode === 'single' && store.status === 'DECELERATING')
-    || (store.currentRound.mode === 'two-stage' && store.status === 'DECELERATING_PERSON')
-  ) {
-    return store.activeCandidates[0]?.id ?? null
-  }
-  return null
-})
+// Idle: the search spotlight. During a draw: whatever the scene is plucking right now.
+const sphereTargetId = computed(() =>
+  store.status === 'IDLE' ? store.spotlightParticipantId : pluck.state.targetId,
+)
+
+// Two-stage step 1 shows departments, not names: the names gather into one label per department
+const isDepartmentView = computed(() =>
+  store.currentRound.mode === 'two-stage' && (store.status === 'SPINNING' || store.status === 'DECELERATING'),
+)
 
 const sphereHighlightDepartment = computed(() => {
   if (
@@ -54,9 +64,6 @@ const isSphereDimmed = computed(() => {
   if (store.status === 'REVEALED' || store.status === 'TOP5_READY' || store.status === 'TOP5_ELIMINATING') {
     return true
   }
-  if (store.currentRound.mode === 'batch' && store.status === 'DECELERATING') {
-    return true
-  }
   return false
 })
 
@@ -66,7 +73,12 @@ const sphereLayout = computed(() => {
   if (status === 'IDLE') {
     if (store.spotlightParticipantId) return { x: 0.5, y: 0.47, r: 0.35 }
     if (store.isSphereFullView) return { x: 0.5, y: 0.54, r: 0.43 }
-    return { x: 0.69, y: 0.54, r: 0.36 }
+    return { x: 0.69, y: 0.54, r: fitIdleRadius(viewport.w, viewport.h) }
+  }
+  // Batch / top-5 draw: the sphere rises so the empty slots can wait in a row underneath it
+  const mode = store.currentRound.mode
+  if ((mode === 'batch' || mode === 'top5-finale') && (status === 'SPINNING' || status === 'DECELERATING')) {
+    return { x: 0.5, y: 0.37, r: 0.23 }
   }
   if (
     store.currentRound.mode === 'two-stage'
@@ -93,9 +105,17 @@ const vignetteOpacity = computed(() => {
   }
 })
 
-const sphereDecelSec = computed(() =>
-  store.currentRound.mode === 'two-stage' ? 4.4 : 3.8,
-)
+// Braking time after the coast (the coast itself is 0–2s, set by where the target is)
+const sphereDecelSec = computed(() => {
+  switch (store.currentRound.mode) {
+    case 'two-stage':
+      return 3.2
+    case 'single':
+      return 3.2
+    default:
+      return 2.6
+  }
+})
 
 function clearSpotlightTimer() {
   if (spotlightClearTimer) {
@@ -138,6 +158,10 @@ function triggerSpace() {
   sound.unlockAudio()
   clearSpotlightTimer()
   const before = store.status
+  if (before === 'TOP5_ELIMINATING') {
+    eliminateSignal.value++
+    return
+  }
   const after = store.handleSpaceAction()
   if (before === 'IDLE' && after === 'SPINNING') {
     confetti.clearConfetti()
@@ -147,7 +171,9 @@ function triggerSpace() {
   }
 }
 
+// Switching rounds is only safe between draws: on REVEALED it would drop an unconfirmed result
 function triggerSelectRound(roundId: string) {
+  if (store.status !== 'IDLE') return
   sound.stopAllSounds()
   confetti.clearConfetti()
   if (store.selectRound(roundId)) {
@@ -156,6 +182,7 @@ function triggerSelectRound(roundId: string) {
 }
 
 function triggerStepRound(dir: -1 | 1) {
+  if (store.status !== 'IDLE') return
   sound.stopAllSounds()
   confetti.clearConfetti()
   if (store.stepRound(dir)) {
@@ -205,16 +232,6 @@ function toggleFullscreen() {
     document.documentElement.requestFullscreen?.().catch(() => {})
   } else {
     document.exitFullscreen?.().catch(() => {})
-  }
-}
-
-function handleSphereLockComplete() {
-  if (store.status === 'DECELERATING' && store.currentRound.mode === 'single') {
-    store.completeDeceleration()
-    onSingleRevealed()
-  } else if (store.status === 'DECELERATING_PERSON' && store.currentRound.mode === 'two-stage') {
-    store.completeDeceleration()
-    onFinaleRevealed()
   }
 }
 
@@ -337,13 +354,12 @@ const { isCursorHidden } = useStageHotkeys({
   },
 })
 
-// Ensure spin loop stops when decelerating
+// Loops end whenever the draw leaves their phase, including an admin edit that resets a spin mid-way
 watch(
   () => store.status,
   (next) => {
-    if (next === 'DECELERATING') {
-      sound.stopSpinLoop()
-    }
+    if (next !== 'SPINNING' && next !== 'SPINNING_PERSON') sound.stopSpinLoop()
+    if (next !== 'SPINNING_PERSON' && next !== 'DECELERATING_PERSON') sound.stopDrumroll()
   },
 )
 
@@ -367,7 +383,7 @@ watch(
 )
 
 function onBatchCardLocked(idx: number) {
-  sound.playCardLock(idx)
+  sound.playLand(idx)
 }
 
 function onBatchComplete() {
@@ -396,8 +412,15 @@ function onFinaleRevealed() {
   confetti.fireGrandFinaleFireworks()
 }
 
+onMounted(() => {
+  syncViewport()
+  window.addEventListener('resize', syncViewport)
+})
+
 onBeforeUnmount(() => {
   clearSpotlightTimer()
+  window.removeEventListener('resize', syncViewport)
+  pluck.release()
 })
 </script>
 
@@ -412,14 +435,17 @@ onBeforeUnmount(() => {
       :status="store.status"
       :mode="store.currentRound.mode"
       :target-participant-id="sphereTargetId"
+      :target-department="pluck.state.targetDept"
+      :department-view="isDepartmentView"
       :highlight-department="sphereHighlightDepartment"
       :dimmed="isSphereDimmed"
       :center-x-ratio="sphereLayout.x"
       :center-y-ratio="sphereLayout.y"
       :radius-ratio="sphereLayout.r"
       :deceleration-sec="sphereDecelSec"
+      :lock-duration-sec="pluck.state.durationSec"
       :on-tick="sound.playTick"
-      :on-lock-complete="handleSphereLockComplete"
+      :on-lock-complete="pluck.handleLockComplete"
     />
 
     <div class="pointer-events-none absolute inset-0 stage-beams" />
@@ -446,22 +472,27 @@ onBeforeUnmount(() => {
           :on-batch-complete="onBatchComplete"
         />
 
-        <SingleSlotStage v-else-if="store.currentRound.mode === 'single'" />
+        <SingleSlotStage v-else-if="store.currentRound.mode === 'single'" :on-revealed="onSingleRevealed" />
 
         <Top5FinaleStage
           v-else-if="store.currentRound.mode === 'top5-finale'"
           :on-eliminate-step="sound.playEliminationStep"
           :on-eliminate-drop="sound.playEliminationDrop"
           :on-finale-revealed="onFinaleRevealed"
+          :eliminate-signal="eliminateSignal"
         />
 
         <GrandFinaleStage
           v-else
           :on-department-locked="onFinaleDeptLocked"
           :on-start-person-spin="onFinalePersonSpin"
+          :on-finale-revealed="onFinaleRevealed"
         />
       </Transition>
     </div>
+
+    <!-- Names in flight from the sphere to their slot (utils/flyLabel.ts) -->
+    <div id="pluck-layer" class="pointer-events-none fixed inset-0 z-30 overflow-hidden" aria-hidden="true" />
 
     <ParticipantsModal
       :open="isRosterModalOpen"

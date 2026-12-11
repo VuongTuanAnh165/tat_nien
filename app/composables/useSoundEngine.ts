@@ -1,6 +1,17 @@
-import { onBeforeUnmount } from 'vue'
+import { inject, onBeforeUnmount } from 'vue'
 
 type SoundKey = 'spin-loop' | 'drumroll' | 'win-fanfare'
+
+export const STAGE_SOUND_KEY = 'stageSound'
+
+/** Scenes reach the stage's sound engine without prop plumbing; null in tests and outside the stage. */
+export function useStageSound(): ReturnType<typeof useSoundEngine> | null {
+  return inject<ReturnType<typeof useSoundEngine> | null>(STAGE_SOUND_KEY, null)
+}
+
+// Bright pentatonic steps: successive plucks/landings rise without ever sounding wrong together
+const PLUCK_NOTES = [392, 440, 523.25, 587.33, 659.25, 783.99]
+const BELL_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5]
 
 export function useSoundEngine(
   isMutedGetter: () => boolean = () => false,
@@ -9,10 +20,12 @@ export function useSoundEngine(
   let ctx: AudioContext | null = null
   let compressor: DynamicsCompressorNode | null = null
   let masterGain: GainNode | null = null
-  let spinLoopTimer: ReturnType<typeof setInterval> | null = null
+  let reverbIn: ConvolverNode | null = null
+  let noiseBuffer: AudioBuffer | null = null
+  const pluckBuffers = new Map<number, AudioBuffer>()
   let drumrollTimer: ReturnType<typeof setInterval> | null = null
-  let spinStep = 0
-  let windNodes: { src: AudioBufferSourceNode; lfo: OscillatorNode; gain: GainNode } | null = null
+  let sparkleTimer: ReturnType<typeof setInterval> | null = null
+  let windNodes: { src: AudioBufferSourceNode; lfo: OscillatorNode; gain: GainNode; drones: OscillatorNode[] } | null = null
   const customBuffers = new Map<SoundKey, AudioBuffer>()
   const activeCustomSources = new Map<SoundKey, AudioBufferSourceNode>()
   let customPreloaded = false
@@ -20,6 +33,17 @@ export function useSoundEngine(
   function getResolvedVolume(): number {
     if (isMutedGetter()) return 0
     return Math.max(0, Math.min(1.5, volumeGetter()))
+  }
+
+  // Synthetic hall impulse response: decaying stereo noise gives every sound the room of a banquet hall
+  function buildImpulse(audioCtx: AudioContext, seconds: number): AudioBuffer {
+    const len = Math.floor(audioCtx.sampleRate * seconds)
+    const ir = audioCtx.createBuffer(2, len, audioCtx.sampleRate)
+    for (let ch = 0; ch < 2; ch++) {
+      const data = ir.getChannelData(ch)
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6)
+    }
+    return ir
   }
 
   function ensureAudioGraph(): { audioCtx: AudioContext; outputNode: AudioNode } | null {
@@ -39,9 +63,20 @@ export function useSoundEngine(
 
       masterGain = ctx.createGain()
       masterGain.gain.setValueAtTime(getResolvedVolume(), ctx.currentTime)
-
       compressor.connect(masterGain)
       masterGain.connect(ctx.destination)
+
+      reverbIn = ctx.createConvolver()
+      reverbIn.buffer = buildImpulse(ctx, 2.4)
+      const wet = ctx.createGain()
+      wet.gain.value = 0.32
+      reverbIn.connect(wet)
+      wet.connect(compressor)
+
+      const len = ctx.sampleRate * 2
+      noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = noiseBuffer.getChannelData(0)
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
     }
 
     if (ctx.state === 'suspended') {
@@ -55,6 +90,17 @@ export function useSoundEngine(
       preloadOptionalMp3s(ctx)
     }
     return { audioCtx: ctx, outputNode: compressor ?? ctx.destination }
+  }
+
+  /** Dry to the mix plus a send into the hall reverb. */
+  function route(node: AudioNode, outputNode: AudioNode, send: number) {
+    node.connect(outputNode)
+    if (reverbIn && ctx && send > 0) {
+      const s = ctx.createGain()
+      s.gain.value = send
+      node.connect(s)
+      s.connect(reverbIn)
+    }
   }
 
   function preloadOptionalMp3s(audioCtx: AudioContext) {
@@ -116,6 +162,7 @@ export function useSoundEngine(
     volume = 0.36,
     delaySec = 0,
     endFreq?: number,
+    send = 0.15,
   ) {
     if (isMutedGetter()) return
     const graph = ensureAudioGraph()
@@ -137,7 +184,7 @@ export function useSoundEngine(
     gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec)
 
     osc.connect(gain)
-    gain.connect(outputNode)
+    route(gain, outputNode, send)
     osc.start(start)
     osc.stop(start + durationSec + 0.025)
   }
@@ -148,115 +195,183 @@ export function useSoundEngine(
     filterFreq: number,
     volume: number,
     delaySec = 0,
+    send = 0.1,
   ) {
     if (isMutedGetter()) return
     const graph = ensureAudioGraph()
-    if (!graph) return
+    if (!graph || !noiseBuffer) return
 
     const { audioCtx, outputNode } = graph
     const start = audioCtx.currentTime + delaySec
-    const bufferSize = Math.max(128, Math.floor(audioCtx.sampleRate * durationSec))
-    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate)
-    const output = noiseBuffer.getChannelData(0)
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.4)
-    }
-
     const src = audioCtx.createBufferSource()
     src.buffer = noiseBuffer
-
     const filter = audioCtx.createBiquadFilter()
     filter.type = filterType
     filter.frequency.setValueAtTime(filterFreq, start)
-
     const gain = audioCtx.createGain()
     gain.gain.setValueAtTime(Math.max(0.001, volume), start)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec)
-
     src.connect(filter)
     filter.connect(gain)
-    gain.connect(outputNode)
-    src.start(start)
+    route(gain, outputNode, send)
+    src.start(start, Math.random() * Math.max(0, 1.9 - durationSec), durationSec + 0.05)
   }
 
-  function playBrass(freq: number, durationSec: number, volume = 0.3, delaySec = 0) {
+  /** Struck bell: inharmonic partials, each decaying faster than the last. */
+  function playBell(freq: number, durationSec: number, volume = 0.3, delaySec = 0, send = 0.45) {
+    const partials: Array<[number, number, number]> = [[1, 1, 1], [2.76, 0.45, 0.6], [5.4, 0.22, 0.38], [8.93, 0.1, 0.24]]
+    for (const [ratio, amp, decay] of partials) {
+      playTone(freq * ratio, durationSec * decay, 'sine', volume * amp, delaySec, undefined, send)
+    }
+  }
+
+  /** Karplus–Strong plucked string: a real-sounding "pick" for a name leaving the sphere. */
+  function pluckBuffer(audioCtx: AudioContext, freq: number): AudioBuffer {
+    const cached = pluckBuffers.get(freq)
+    if (cached) return cached
+    const sr = audioCtx.sampleRate
+    const len = Math.floor(sr * 1.6)
+    const buf = audioCtx.createBuffer(1, len, sr)
+    const out = buf.getChannelData(0)
+    const period = Math.max(2, Math.round(sr / freq))
+    for (let i = 0; i < period; i++) out[i] = Math.random() * 2 - 1
+    for (let i = period; i < len; i++) out[i] = 0.4985 * (out[i - period]! + out[i - period + 1]!)
+    pluckBuffers.set(freq, buf)
+    return buf
+  }
+
+  function playPluck(index = 0) {
     if (isMutedGetter()) return
     const graph = ensureAudioGraph()
     if (!graph) return
     const { audioCtx, outputNode } = graph
-    const start = audioCtx.currentTime + delaySec
-    const end = start + durationSec
-    const filter = audioCtx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.Q.setValueAtTime(1.2, start)
-    filter.frequency.setValueAtTime(700, start)
-    filter.frequency.exponentialRampToValueAtTime(3200, start + 0.09)
-    filter.frequency.exponentialRampToValueAtTime(1300, end)
-    const gain = audioCtx.createGain()
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), start + 0.03)
-    gain.gain.setValueAtTime(volume * 0.8, Math.max(start + 0.04, end - 0.12))
-    gain.gain.exponentialRampToValueAtTime(0.0001, end)
-    filter.connect(gain)
-    gain.connect(outputNode)
-    // Two slightly detuned saws read as a brass section rather than a beep
-    for (const detune of [-7, 7]) {
-      const osc = audioCtx.createOscillator()
-      osc.type = 'sawtooth'
-      osc.frequency.setValueAtTime(freq, start)
-      osc.detune.setValueAtTime(detune, start)
-      osc.connect(filter)
-      osc.start(start)
-      osc.stop(end + 0.05)
+    const freq = PLUCK_NOTES[index % PLUCK_NOTES.length]!
+    for (const [f, vol] of [[freq, 0.55], [freq * 2, 0.18]] as const) {
+      const src = audioCtx.createBufferSource()
+      src.buffer = pluckBuffer(audioCtx, f)
+      const gain = audioCtx.createGain()
+      gain.gain.value = vol
+      src.connect(gain)
+      route(gain, outputNode, 0.35)
+      src.start()
     }
+    playBell(freq * 2, 0.5, 0.08)
+  }
+
+  /** Air rushing past, panned along the flight from the sphere to the slot. */
+  function playWhoosh(panFrom = 0, panTo = 0, durationSec = 0.7) {
+    if (isMutedGetter()) return
+    const graph = ensureAudioGraph()
+    if (!graph || !noiseBuffer) return
+    const { audioCtx, outputNode } = graph
+    const now = audioCtx.currentTime
+    const end = now + durationSec
+    const src = audioCtx.createBufferSource()
+    src.buffer = noiseBuffer
+    const filter = audioCtx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 1.4
+    filter.frequency.setValueAtTime(450, now)
+    filter.frequency.exponentialRampToValueAtTime(2600, now + durationSec * 0.6)
+    filter.frequency.exponentialRampToValueAtTime(900, end)
+    const gain = audioCtx.createGain()
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.32, now + durationSec * 0.55)
+    gain.gain.exponentialRampToValueAtTime(0.0001, end)
+    let last: AudioNode = gain
+    if (typeof audioCtx.createStereoPanner === 'function') {
+      const pan = audioCtx.createStereoPanner()
+      pan.pan.setValueAtTime(Math.max(-1, Math.min(1, panFrom)), now)
+      pan.pan.linearRampToValueAtTime(Math.max(-1, Math.min(1, panTo)), end)
+      gain.connect(pan)
+      last = pan
+    }
+    src.connect(filter)
+    filter.connect(gain)
+    route(last, outputNode, 0.25)
+    src.start(now, Math.random() * Math.max(0, 1.8 - durationSec), durationSec + 0.1)
+  }
+
+  /** A name lands in its slot: bell rising with the slot number plus a soft body thump. */
+  function playLand(index = 0) {
+    if (isMutedGetter()) return
+    const note = BELL_NOTES[index % BELL_NOTES.length]!
+    playBell(note, 1.6, 0.32)
+    playTone(150, 0.16, 'sine', 0.35, 0, 70, 0.05)
+    playNoiseBurst(0.6, 'highpass', 6500, 0.06, 0.02, 0.4)
   }
 
   function playImpact(volume = 0.6, delaySec = 0) {
-    playTone(110, 0.55, 'sine', volume, delaySec, 38)
-    playNoiseBurst(0.08, 'lowpass', 600, volume * 0.6, delaySec)
-    playNoiseBurst(1.4, 'highpass', 4500, volume * 0.35, delaySec)
+    playTone(96, 0.9, 'sine', volume, delaySec, 36, 0.3)
+    playNoiseBurst(0.09, 'lowpass', 700, volume * 0.5, delaySec)
+    playNoiseBurst(1.6, 'highpass', 5200, volume * 0.22, delaySec, 0.5)
   }
 
-  function startWind() {
+  function playHeartbeat() {
+    if (isMutedGetter()) return
+    playTone(62, 0.22, 'sine', 0.55, 0, 40, 0.05)
+    playTone(58, 0.2, 'sine', 0.38, 0.17, 38, 0.05)
+  }
+
+  function startSpinBed() {
     const graph = ensureAudioGraph()
-    if (!graph) return
+    if (!graph || !noiseBuffer) return
     const { audioCtx, outputNode } = graph
-    const len = Math.floor(audioCtx.sampleRate * 2)
-    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate)
-    const data = buf.getChannelData(0)
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+    const now = audioCtx.currentTime
     const src = audioCtx.createBufferSource()
-    src.buffer = buf
+    src.buffer = noiseBuffer
     src.loop = true
     const filter = audioCtx.createBiquadFilter()
     filter.type = 'bandpass'
-    filter.frequency.value = 900
-    filter.Q.value = 0.9
+    filter.frequency.value = 800
+    filter.Q.value = 0.8
     const lfo = audioCtx.createOscillator()
-    lfo.frequency.value = 0.45
+    lfo.frequency.value = 0.35
     const lfoGain = audioCtx.createGain()
-    lfoGain.gain.value = 450
+    lfoGain.gain.value = 380
     lfo.connect(lfoGain)
     lfoGain.connect(filter.frequency)
     const gain = audioCtx.createGain()
-    const now = audioCtx.currentTime
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.4)
+    gain.gain.exponentialRampToValueAtTime(0.13, now + 0.6)
     src.connect(filter)
     filter.connect(gain)
-    gain.connect(outputNode)
+    route(gain, outputNode, 0.3)
+    // Low suspense drone (two detuned sines beat slowly) instead of a club beat
+    const droneGain = audioCtx.createGain()
+    droneGain.gain.value = 0.16
+    droneGain.connect(gain)
+    const drones = [110, 110.6, 164.8].map((f) => {
+      const o = audioCtx.createOscillator()
+      o.type = 'sine'
+      o.frequency.value = f
+      o.connect(droneGain)
+      o.start(now)
+      return o
+    })
     src.start(now)
     lfo.start(now)
-    windNodes = { src, lfo, gain }
+    windNodes = { src, lfo, gain, drones }
+    let step = 0
+    sparkleTimer = setInterval(() => {
+      if (isMutedGetter()) return
+      playBell(BELL_NOTES[(step * 2) % BELL_NOTES.length]! * 2, 0.7, 0.05, 0, 0.6)
+      step++
+    }, 420)
   }
 
-  function stopWind() {
+  function stopSpinBed() {
+    if (sparkleTimer) {
+      clearInterval(sparkleTimer)
+      sparkleTimer = null
+    }
     if (!windNodes || !ctx) return
     const now = ctx.currentTime
-    windNodes.gain.gain.setTargetAtTime(0.0001, now, 0.08)
+    windNodes.gain.gain.setTargetAtTime(0.0001, now, 0.12)
     try {
-      windNodes.src.stop(now + 0.4)
-      windNodes.lfo.stop(now + 0.4)
+      windNodes.src.stop(now + 0.6)
+      windNodes.lfo.stop(now + 0.6)
+      for (const o of windNodes.drones) o.stop(now + 0.6)
     } catch {}
     windNodes = null
   }
@@ -264,57 +379,36 @@ export function useSoundEngine(
   function playTick(velocityRatio = 0.6) {
     if (isMutedGetter()) return
     const clamped = Math.max(0, Math.min(1, velocityRatio))
-    // Crisp game-show peg click + pitched body; final slow clicks hit slightly heavier
-    const isSlowFinal = clamped < 0.35
-    const bodyFreq = isSlowFinal ? 460 + clamped * 320 : 620 + clamped * 460
-    playNoiseBurst(0.016, 'bandpass', 2200 + clamped * 900, isSlowFinal ? 0.42 : 0.28)
-    playTone(bodyFreq, isSlowFinal ? 0.065 : 0.042, 'triangle', isSlowFinal ? 0.42 : 0.3)
+    // Wooden peg click; the last slow clicks get a low thump so the stop beats like a heart
+    playNoiseBurst(0.014, 'bandpass', 2400 + clamped * 900, 0.22, 0, 0.05)
+    playTone(700 + clamped * 500, 0.04, 'triangle', 0.2, 0, undefined, 0.05)
+    if (clamped < 0.22) playTone(64, 0.2, 'sine', 0.42, 0, 42, 0.05)
   }
 
   function playSpinLoop() {
     stopSpinLoop()
     if (isMutedGetter()) return
     if (playCustomBuffer('spin-loop', true)) return
-
-    startWind()
-    const bass = [55, 55, 65.41, 73.42]
-    spinStep = 0
-    spinLoopTimer = setInterval(() => {
-      if (isMutedGetter()) return
-      playNoiseBurst(0.03, 'highpass', 7000, spinStep % 2 === 0 ? 0.13 : 0.08)
-      if (spinStep % 4 === 0) playTone(120, 0.18, 'sine', 0.5, 0, 45)
-      if (spinStep % 8 === 0) playTone(bass[(spinStep / 8) % bass.length]!, 0.3, 'triangle', 0.3)
-      spinStep++
-    }, 125)
+    startSpinBed()
   }
 
   function stopSpinLoop() {
     stopCustomBuffer('spin-loop')
-    stopWind()
-    if (spinLoopTimer) {
-      clearInterval(spinLoopTimer)
-      spinLoopTimer = null
-    }
+    stopSpinBed()
   }
 
   function playCardLock(index = 0) {
-    playCardPop(index)
+    playLand(index)
   }
 
   function playCardPop(index = 0) {
-    if (isMutedGetter()) return
-    const chimeNotes = [523.25, 659.25, 783.99, 1046.5]
-    const note = chimeNotes[index % chimeNotes.length]!
-    playNoiseBurst(0.05, 'bandpass', 1200, 0.4)
-    playTone(180, 0.18, 'sine', 0.5, 0, 60)
-    playTone(note, 0.5, 'triangle', 0.4, 0.02)
-    playTone(note * 2, 0.4, 'sine', 0.18, 0.04)
+    playLand(index)
   }
 
   function playDepartmentLock() {
     if (isMutedGetter()) return
-    playImpact(0.6)
-    for (const f of [196, 261.63, 329.63, 392]) playBrass(f, 1.1, 0.2, 0.02)
+    playImpact(0.55)
+    for (const [f, d] of [[392, 0], [493.88, 0.06], [587.33, 0.12], [783.99, 0.18]] as const) playBell(f, 2.2, 0.2, d)
   }
 
   function playDrumroll() {
@@ -325,15 +419,12 @@ export function useSoundEngine(
     let step = 0
     drumrollTimer = setInterval(() => {
       if (isMutedGetter()) return
-      const progress = Math.min(1, step / 62)
-      // Tight snare roll + rising heartbeat sub-bass
-      playNoiseBurst(0.045, 'bandpass', 950 + progress * 1600, 0.22 + progress * 0.28)
-      playTone(145 + progress * 250, 0.06, 'triangle', 0.18 + progress * 0.16)
-      if (step % 4 === 0) {
-        playTone(72 + progress * 35, 0.11, 'sine', 0.32 + progress * 0.16)
-      }
+      const progress = Math.min(1, step / 70)
+      // Soft snare roll swelling under the spin; the hall reverb glues the hits into a roll
+      playNoiseBurst(0.05, 'bandpass', 1500 + progress * 900, 0.1 + progress * 0.16, 0, 0.35)
+      if (step % 8 === 0) playTone(70, 0.25, 'sine', 0.22 + progress * 0.18, 0, 45, 0.1)
       step++
-    }, 62)
+    }, 58)
   }
 
   function stopDrumroll() {
@@ -350,65 +441,52 @@ export function useSoundEngine(
     if (isMutedGetter()) return
     if (playCustomBuffer('win-fanfare', false)) return
 
+    const chord = [523.25, 659.25, 783.99, 1046.5]
     if (tier === 'batch') {
-      playImpact(0.45)
-      for (const f of [261.63, 329.63, 392]) playBrass(f, 0.7, 0.18)
-      playBrass(523.25, 0.8, 0.2, 0.12)
+      playImpact(0.4)
+      chord.forEach((f, i) => playBell(f, 2.4, 0.18, i * 0.05))
       return
     }
-
-    if (tier === 'single') {
-      playImpact(0.6)
-      const lead: Array<[number, number]> = [[392, 0], [523.25, 0.12], [659.25, 0.24]]
-      for (const [f, d] of lead) playBrass(f, 0.18, 0.24, d)
-      for (const f of [523.25, 659.25, 783.99, 1046.5]) playBrass(f, 1.2, 0.16, 0.38)
-      playTone(2093, 1.2, 'sine', 0.08, 0.4)
-      return
+    playImpact(tier === 'finale' ? 0.75 : 0.6)
+    // Rising arpeggio of bells over a warm pad, then a high shimmer
+    chord.forEach((f, i) => playBell(f, 3, 0.22, i * 0.09))
+    for (const f of [261.63, 329.63, 392]) playTone(f, 2.8, 'triangle', 0.08, 0.05, undefined, 0.6)
+    for (let i = 0; i < 8; i++) playBell(1567.98 + i * 130, 0.6, 0.05, 0.4 + i * 0.07, 0.7)
+    if (tier === 'finale') {
+      playImpact(0.6, 0.9)
+      chord.forEach((f, i) => playBell(f * 2, 3, 0.14, 0.95 + i * 0.08))
     }
-
-    playImpact(0.7)
-    playImpact(0.7, 0.86)
-    const lead: Array<[number, number, number]> = [
-      [261.63, 0, 0.18], [329.63, 0.13, 0.18], [392, 0.26, 0.18], [523.25, 0.39, 0.3], [392, 0.7, 0.15],
-    ]
-    for (const [f, d, dur] of lead) playBrass(f, dur, 0.26, d)
-    for (const f of [261.63, 329.63, 392, 523.25, 659.25]) playBrass(f, 1.8, 0.15, 0.86)
-    playTone(1046.5, 1.8, 'sine', 0.12, 0.9)
-    playTone(1318.5, 1.6, 'sine', 0.08, 0.95)
   }
 
   function playTestSound() {
     unlockAudio()
     if (isMutedGetter()) return
-    playCardLock(0)
-    playTone(659.25, 0.42, 'triangle', 0.36, 0.12)
-    playTone(783.99, 0.52, 'triangle', 0.38, 0.24)
+    playPluck(0)
+    playLand(2)
   }
 
   function playSpotlightChime() {
     unlockAudio()
     if (isMutedGetter()) return
-    playTone(783.99, 0.28, 'sine', 0.34, 0)
-    playTone(1046.5, 0.45, 'triangle', 0.36, 0.08)
-    playTone(1567.98, 0.55, 'sine', 0.22, 0.15)
+    playBell(1046.5, 1.4, 0.26)
+    playBell(1567.98, 1.2, 0.16, 0.1)
   }
 
   function playEliminationStep(isFinalDuel = false) {
     if (isMutedGetter()) return
     if (isFinalDuel) {
-      playTone(392, 0.22, 'triangle', 0.38)
-      playNoiseBurst(0.035, 'bandpass', 1600, 0.28)
+      playHeartbeat()
     } else {
-      playTone(660, 0.08, 'triangle', 0.28)
-      playNoiseBurst(0.018, 'bandpass', 2400, 0.16)
+      playNoiseBurst(0.014, 'bandpass', 2600, 0.18, 0, 0.05)
+      playTone(880, 0.06, 'triangle', 0.16, 0, undefined, 0.1)
     }
   }
 
   function playEliminationDrop() {
     if (isMutedGetter()) return
-    playTone(90, 0.4, 'sine', 0.6, 0, 42)
-    playTone(330, 0.35, 'triangle', 0.22, 0.02, 160)
-    playNoiseBurst(0.2, 'lowpass', 400, 0.35)
+    playTone(110, 0.7, 'sine', 0.6, 0, 42, 0.3)
+    playTone(330, 0.6, 'triangle', 0.16, 0.03, 160, 0.4)
+    playNoiseBurst(0.25, 'lowpass', 420, 0.3)
   }
 
   function stopAllSounds() {
@@ -428,6 +506,10 @@ export function useSoundEngine(
     playTick,
     playCardLock,
     playCardPop,
+    playPluck,
+    playWhoosh,
+    playLand,
+    playHeartbeat,
     playDepartmentLock,
     playDrumroll,
     stopDrumroll,
