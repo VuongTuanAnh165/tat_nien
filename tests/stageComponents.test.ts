@@ -216,7 +216,7 @@ describe('Stage LED presentation components', () => {
     })
     expect(top5Ready.text()).toContain('Ứng Viên 1')
     expect(top5Ready.text()).toContain('Ứng Viên 5')
-    expect(top5Ready.text()).toContain('BẮT ĐẦU LOẠI TRỪ')
+    expect(top5Ready.text()).toContain('5 ỨNG VIÊN')
 
     store.startTop5Elimination(3_000)
     store.completeTop5Elimination()

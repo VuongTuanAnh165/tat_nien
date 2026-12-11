@@ -4,25 +4,24 @@ import gsap from 'gsap'
 import { useDrawStore } from '~/stores/useDrawStore'
 import { cryptoRandomInt, cryptoShuffle } from '~/utils/cryptoRandom'
 import StagePrizeBanner from '~/components/stage/StagePrizeBanner.vue'
+import WinnerReveal from '~/components/stage/WinnerReveal.vue'
 
 const props = defineProps<{
   onEliminateStep: (isFinalDuel: boolean) => void
+  onEliminateDrop?: () => void
   onFinaleRevealed: () => void
-}>()
-
-const emit = defineEmits<{
-  space: []
-  confirm: []
-  reject: []
 }>()
 
 const store = useDrawStore()
 const cardRefs = ref<HTMLElement[]>([])
 const spotlightId = ref<string | null>(null)
 const eliminatedSet = ref<Set<string>>(new Set())
+// Winner pillar glows for a beat before the full-screen reveal takes over
+const showChampion = ref(false)
 
 let elimTimers: Array<ReturnType<typeof setTimeout>> = []
 let autoDecelTimer: ReturnType<typeof setTimeout> | null = null
+let championTimer: ReturnType<typeof setTimeout> | null = null
 
 const champion = computed(() => store.activeCandidates[0] ?? null)
 
@@ -34,6 +33,10 @@ function clearAllTimers() {
   if (autoDecelTimer) {
     clearTimeout(autoDecelTimer)
     autoDecelTimer = null
+  }
+  if (championTimer) {
+    clearTimeout(championTimer)
+    championTimer = null
   }
   while (elimTimers.length > 0) {
     const t = elimTimers.pop()
@@ -91,7 +94,8 @@ function runEliminationShowdown() {
         nextSet.add(loser.id)
         eliminatedSet.value = nextSet
         spotlightId.value = isFinalDuel ? winner.id : null
-        props.onEliminateStep(true)
+        if (props.onEliminateDrop) props.onEliminateDrop()
+        else props.onEliminateStep(true)
       }, dropAt),
     )
 
@@ -112,7 +116,8 @@ function runEliminationShowdown() {
 
 watch(
   () => store.status,
-  (next) => {
+  (next, prev) => {
+    if (next !== 'REVEALED') showChampion.value = false
     if (next === 'SPINNING') {
       clearAllTimers()
       eliminatedSet.value = new Set()
@@ -128,11 +133,12 @@ watch(
       clearAllTimers()
       eliminatedSet.value = new Set(store.top5EliminatedIds)
       spotlightId.value = null
+      // flush: 'post' so the pillars exist; clearProps hands transforms back to the CSS states
       if (cardRefs.value.length > 0) {
         gsap.fromTo(
           cardRefs.value,
-          { scale: 0.72, opacity: 0, y: 36 },
-          { scale: 1, opacity: 1, y: 0, duration: 0.55, stagger: 0.1, ease: 'back.out(1.7)', force3D: true },
+          { scale: 0.4, opacity: 0, y: '-8vh' },
+          { scale: 1, opacity: 1, y: 0, duration: 0.7, stagger: 0.22, ease: 'back.out(1.5)', force3D: true, clearProps: 'transform,opacity' },
         )
       }
     } else if (next === 'TOP5_ELIMINATING') {
@@ -142,10 +148,25 @@ watch(
       if (champion.value) {
         spotlightId.value = champion.value.id
       }
+      if (prev === 'TOP5_ELIMINATING') {
+        championTimer = setTimeout(() => {
+          showChampion.value = true
+        }, 900)
+      } else {
+        showChampion.value = true
+      }
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
+
+const arenaCaption = computed(() => {
+  if (store.status === 'TOP5_READY') return `Chung kết Giải Nhất · ${store.top5Finalists.length} ỨNG VIÊN`
+  if (store.status === 'REVEALED') return 'Nhà vô địch'
+  return remainingContenders.value.length <= 2
+    ? 'Đối đầu cuối cùng'
+    : `Đang loại dần · còn ${remainingContenders.value.length} ứng viên`
+})
 
 onBeforeUnmount(() => {
   clearAllTimers()
@@ -153,163 +174,63 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="relative w-full max-w-7xl mx-auto px-6 xl:px-10 py-2 flex flex-col items-center space-y-5">
-    <StagePrizeBanner v-if="store.status !== 'REVEALED'" />
-
-    <!-- STATE A: Sphere Spinning / Decelerating to Draw 5 Finalists -->
-    <div
-      v-if="store.status === 'SPINNING' || store.status === 'DECELERATING'"
-      class="min-h-[380px] flex flex-col items-center justify-end pb-4 space-y-4"
-    >
-      <div class="px-6 py-2.5 rounded-full bg-black/60 border border-amber-300/60 backdrop-blur-md text-amber-200 font-black text-sm md:text-lg tracking-[0.2em] uppercase shadow-xl">
-        {{
-          store.status === 'SPINNING'
-            ? 'ĐANG QUAY CHỌN TOP 5 CHUNG KẾT GIẢI NHẤT...'
-            : 'ĐANG TRIỆU HỒI 5 ỨNG VIÊN CHUNG KẾT...'
-        }}
-      </div>
-
-      <button
-        v-if="store.status === 'SPINNING'"
-        type="button"
-        class="btn-gold-shimmer whitespace-nowrap px-10 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-amber-400 to-yellow-300 text-stone-950 font-black text-xl tracking-wider uppercase shadow-[0_0_40px_rgba(245,208,97,0.6)] hover:brightness-105 transition cursor-pointer"
-        @click="emit('space')"
+  <div class="absolute inset-0">
+    <Transition name="fade">
+      <p
+        v-if="store.status === 'SPINNING' || store.status === 'DECELERATING'"
+        class="absolute inset-x-0 top-[12vh] text-center label-caps"
       >
-        CHỐT TOP 5 ỨNG VIÊN (SPACE)
-      </button>
-    </div>
+        Chung kết Giải Nhất · Chọn 5 ứng viên
+      </p>
+    </Transition>
 
-    <!-- STATE B: Champion Revealed Trophy Card -->
-    <div
-      v-else-if="store.status === 'REVEALED' && champion"
-      class="relative w-full max-w-5xl rounded-3xl p-8 md:p-12 xl:p-14 bg-gradient-to-b from-amber-500/32 via-black/82 to-black/95 border-2 gold-border-glow animate-winner-flash flex flex-col items-center text-center space-y-6 overflow-hidden"
-    >
-      <div class="pointer-events-none absolute -inset-32 stage-sunburst animate-spin-slow opacity-75" />
+    <WinnerReveal
+      v-if="store.status === 'REVEALED' && showChampion && champion"
+      label="VINH DANH NHÀ VÔ ĐỊCH"
+      :name="champion.fullName"
+      :department="champion.department"
+      grand
+    />
 
-      <div class="relative z-10 flex items-center gap-2.5 px-6 py-2 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-400 text-stone-950 font-black text-sm md:text-base tracking-[0.2em] uppercase shadow-xl border border-white">
-        <span>★ VINH DANH NHÀ VÔ ĐỊCH {{ store.currentRound.tierLabel }} ★</span>
-      </div>
+    <template v-else-if="store.status === 'TOP5_READY' || store.status === 'TOP5_ELIMINATING' || store.status === 'REVEALED'">
+      <p class="absolute inset-x-0 top-[12vh] text-center label-caps">{{ arenaCaption }}</p>
 
-      <div class="relative z-10 w-full flex flex-col md:flex-row items-center justify-center gap-8 md:gap-12 pt-2">
-        <div class="relative shrink-0">
-          <div class="pointer-events-none absolute -inset-4 rounded-3xl bg-amber-400/35 blur-2xl" />
-          <div class="relative w-36 h-36 md:w-48 md:h-48 rounded-3xl bg-white p-4 border-2 border-amber-300 shadow-2xl flex items-center justify-center animate-float-slow">
-            <img :src="store.currentRound.imageUrl" :alt="store.currentRound.prizeName" class="max-h-full max-w-full object-contain" />
-          </div>
-        </div>
-
-        <div class="text-center md:text-left space-y-3 min-w-0">
-          <p class="text-amber-200 font-extrabold text-lg md:text-2xl uppercase tracking-wider">
-            {{ store.currentRound.prizeName }}
-          </p>
-          <h2 class="text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight gold-gradient-text vi-display-safe text-balance drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]">
-            {{ champion.fullName }}
-          </h2>
-          <div class="pt-1">
-            <span class="inline-flex items-center px-6 py-2.5 rounded-full bg-amber-400/20 border border-amber-300/65 text-amber-100 font-black text-lg md:text-2xl tracking-wide shadow">
-              {{ champion.department }}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="relative z-10 pt-3 flex flex-wrap items-center justify-center gap-4">
-        <button
-          type="button"
-          class="btn-gold-shimmer whitespace-nowrap px-9 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-lg md:text-xl tracking-wide shadow-[0_0_36px_rgba(245,208,97,0.6)] hover:brightness-105 transition cursor-pointer"
-          @click="emit('confirm')"
-        >
-          XÁC NHẬN TRAO GIẢI NHẤT (ENTER)
-        </button>
-        <button
-          type="button"
-          class="whitespace-nowrap px-6 py-4 rounded-2xl bg-white/10 hover:bg-red-500/30 border border-white/20 hover:border-red-300/50 text-white font-bold text-base transition cursor-pointer"
-          @click="emit('reject')"
-        >
-          Vắng mặt • Chọn lại trong Top 5 (R)
-        </button>
-      </div>
-    </div>
-
-    <!-- STATE C: TOP5_READY & TOP5_ELIMINATING Showdown Arena -->
-    <template v-else>
-      <div class="text-center space-y-1">
-        <span class="inline-flex px-4 py-1 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 font-black text-xs md:text-sm tracking-[0.22em] uppercase">
-          {{
-            store.status === 'TOP5_READY'
-              ? `ĐẤU TRƯỜNG CHUNG KẾT • ${store.top5Finalists.length} ỨNG VIÊN XUẤT SẮC`
-              : remainingContenders.length <= 2
-                ? '🔥 ĐỐI ĐẦU QUYẾT ĐỊNH NGÔI VƯƠNG 🔥'
-                : `ĐANG LOẠI DẦN (${remainingContenders.length} ỨNG VIÊN CÒN LẠI)`
-          }}
-        </span>
-      </div>
-
-      <!-- 5 Horizontal Contender Cards -->
-      <div class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="absolute inset-x-[3vw] top-[19vh] bottom-[20vh] flex items-stretch justify-center gap-[1.4vw]">
         <article
           v-for="(person, idx) in store.top5Finalists"
           :key="person.id"
           ref="cardRefs"
-          class="relative rounded-3xl p-5 md:p-6 min-h-[220px] border-2 flex flex-col items-center justify-center text-center transition-all duration-300"
-          :class="[
+          class="solid-card relative flex-1 max-w-[19vw] px-[1.2vw] py-[3vh] flex flex-col items-center justify-center text-center transition-all duration-500"
+          :class="
             eliminatedSet.has(person.id)
-              ? 'bg-black/35 border-white/10 opacity-25 scale-90 grayscale'
+              ? 'opacity-20 grayscale translate-y-[5vh]'
               : spotlightId === person.id
-                ? 'bg-gradient-to-b from-amber-400/35 via-amber-900/55 to-black/90 border-amber-200 gold-border-glow scale-105 z-10'
-                : 'bg-black/70 border-amber-300/45 shadow-xl',
-          ]"
+                ? 'is-won scale-[1.04] z-10'
+                : ''
+          "
         >
+          <!-- Light cone from above follows the sweeping spotlight -->
           <span
-            class="absolute top-3 left-3.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider"
-            :class="
-              eliminatedSet.has(person.id)
-                ? 'bg-white/10 text-white/40'
-                : spotlightId === person.id
-                  ? 'bg-amber-300 text-stone-950'
-                  : 'bg-amber-400/20 text-amber-200'
-            "
-          >
-            Ứng viên #{{ idx + 1 }}
-          </span>
-
+            aria-hidden="true"
+            class="pointer-events-none absolute -top-[7vh] left-1/2 -translate-x-1/2 w-[130%] h-[7vh] transition-opacity duration-300 bg-[linear-gradient(to_bottom,rgba(255,236,170,0),rgba(255,236,170,0.28))] [clip-path:polygon(42%_0,58%_0,100%_100%,0_100%)]"
+            :class="spotlightId === person.id && !eliminatedSet.has(person.id) ? 'opacity-100' : 'opacity-0'"
+          />
+          <span class="absolute top-[2vh] label-caps">#{{ idx + 1 }}</span>
           <p
-            class="mt-4 text-xl sm:text-2xl xl:text-[26px] font-black vi-display-safe text-balance break-words"
-            :class="spotlightId === person.id ? 'gold-gradient-text' : 'text-white'"
+            class="font-extrabold vi-display-safe text-balance-safe"
+            :class="spotlightId === person.id && !eliminatedSet.has(person.id) ? 'gold-gradient-text' : 'text-white'"
+            style="font-size: max(28px, 4.2vh)"
           >
             {{ person.fullName }}
           </p>
-
-          <span class="mt-2.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs md:text-sm font-bold text-amber-200/90 max-w-full break-words">
+          <p class="mt-[1vh] font-semibold text-white/70 text-balance-safe" style="font-size: var(--fs-body)">
             {{ person.department }}
-          </span>
-
-          <span
-            v-if="eliminatedSet.has(person.id)"
-            class="mt-3 text-[11px] font-black uppercase tracking-widest text-red-300/80"
-          >
-            Đã dừng bước
-          </span>
+          </p>
+          <span v-if="eliminatedSet.has(person.id)" class="absolute bottom-[2vh] label-caps text-white/60!">Dừng bước</span>
         </article>
       </div>
-
-      <div class="min-h-[64px] flex items-center justify-center pt-1">
-        <button
-          v-if="store.status === 'TOP5_READY'"
-          type="button"
-          class="btn-gold-shimmer whitespace-nowrap px-10 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-xl tracking-wider uppercase shadow-[0_0_44px_rgba(245,208,97,0.65)] hover:scale-[1.02] transition cursor-pointer"
-          @click="emit('space')"
-        >
-          BẮT ĐẦU LOẠI TRỪ TOP 5 (SPACE)
-        </button>
-
-        <p
-          v-else-if="store.status === 'TOP5_ELIMINATING'"
-          class="text-lg md:text-2xl font-black tracking-widest uppercase text-amber-300 animate-pulse"
-        >
-          Ai sẽ giành chiếc Máy giặt Giải Nhất?
-        </p>
-      </div>
     </template>
-  </section>
+
+    <StagePrizeBanner />
+  </div>
 </template>
