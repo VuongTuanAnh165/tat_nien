@@ -92,7 +92,8 @@ body,
   font-weight: 800;
   line-height: 1.25;
   will-change: transform, opacity;
-  filter: drop-shadow(0 0 1.6vh rgba(245, 208, 97, 0.75));
+  /* Dark halo first so the name stays readable while it crosses the sphere, then the gold glow */
+  filter: drop-shadow(0 0 0.5vh rgba(20, 0, 4, 0.95)) drop-shadow(0 0 1.6vh rgba(245, 208, 97, 0.75));
 }
 
 /* Ensure Vietnamese diacritics (ể, ắ, ộ) and descenders (g, y, ị, ợ, Q) never clip */

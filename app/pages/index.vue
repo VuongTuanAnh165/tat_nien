@@ -78,7 +78,7 @@ const sphereLayout = computed(() => {
   // Batch / top-5 draw: the sphere rises so the empty slots can wait in a row underneath it
   const mode = store.currentRound.mode
   if ((mode === 'batch' || mode === 'top5-finale') && (status === 'SPINNING' || status === 'DECELERATING')) {
-    return { x: 0.5, y: 0.39, r: 0.245 }
+    return { x: 0.5, y: 0.37, r: 0.23 }
   }
   if (
     store.currentRound.mode === 'two-stage'
@@ -109,7 +109,7 @@ const vignetteOpacity = computed(() => {
 const sphereDecelSec = computed(() => {
   switch (store.currentRound.mode) {
     case 'two-stage':
-      return 3.6
+      return 3.2
     case 'single':
       return 3.2
     default:

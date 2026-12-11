@@ -84,3 +84,25 @@ describe('fibonacciSphere 3D projection, lock-on math & Vietnamese search', () =
     expect(sphereFontScale(600)).toBe(0.7)
   })
 })
+
+describe('buildRingLayout', () => {
+  it('puts a small department on a few even rings near the equator so every name moves at the same speed', async () => {
+    const { buildRingLayout } = await import('~/utils/fibonacciSphere')
+    const ids = Array.from({ length: 12 }, (_, i) => `m${i}`)
+    const pts = buildRingLayout(ids)
+    expect(pts.map(p => p.id)).toEqual(ids)
+    for (const p of pts) {
+      expect(Math.hypot(p.x, p.y, p.z)).toBeCloseTo(1, 6)
+      expect(Math.abs(p.y)).toBeLessThanOrEqual(0.45)
+    }
+    const bands = new Map<number, typeof pts>()
+    for (const p of pts) bands.set(Number(p.y.toFixed(6)), [...(bands.get(Number(p.y.toFixed(6))) ?? []), p])
+    expect(bands.size).toBe(2)
+    for (const ring of bands.values()) {
+      const angles = ring.map(p => Math.atan2(p.z, p.x)).sort((a, b) => a - b)
+      const gaps = angles.map((a, i) => ((angles[(i + 1) % angles.length]! - a) + Math.PI * 2) % (Math.PI * 2))
+      for (const g of gaps) expect(g).toBeCloseTo((Math.PI * 2) / ring.length, 6)
+    }
+    expect(buildRingLayout(['solo'])).toHaveLength(1)
+  })
+})

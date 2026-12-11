@@ -5,6 +5,8 @@ import type { DrawStatus, Participant, StageMode } from '~~/shared/types/draw'
 import type { PluckRect } from '~/composables/useStagePluck'
 import {
   buildFibonacciSphere,
+  buildRingLayout,
+  RING_LAYOUT_MAX,
   computeLockOnAngles,
   lerpSpherePoint,
   projectSpherePoint,
@@ -79,6 +81,8 @@ const DEPT_FONT_PX = 30
 const TARGET_FONT_PX = 72
 // Angular speeds in rad/s (time based: the same on 50/60/120 Hz and after a dropped frame)
 const SPIN_VEL = 3.0
+// A small department rides a carousel: slower, so each name stays readable as it passes
+const RING_SPIN_VEL = 1.6
 const IDLE_VEL = 0.19
 const IDLE_VEL_DIMMED = 0.07
 const DECEL_FLOOR_VEL = 0.21
@@ -123,6 +127,7 @@ const gather = { t: 0 }
 const dim = { v: props.dimmed ? 1 : 0 }
 let morphDept: string | null = null
 let memberScale = 1.25
+let ringLayout = false
 let builtForHeight = 0
 let fontScale = 1
 let pulsePhase = 0
@@ -235,7 +240,8 @@ function buildSubSphere(department: string) {
   const memberIds = props.participants.filter(p => p.department === department).map(p => p.id)
   // Fewer members => more room: grow labels so a small department reads from the back of the hall
   memberScale = memberIds.length <= 30 ? 1.7 : memberIds.length <= 60 ? 1.4 : 1.2
-  for (const pt of buildFibonacciSphere(memberIds)) subPointById.set(pt.id, pt)
+  ringLayout = memberIds.length <= RING_LAYOUT_MAX
+  for (const pt of ringLayout ? buildRingLayout(memberIds) : buildFibonacciSphere(memberIds)) subPointById.set(pt.id, pt)
 }
 
 async function waitForStageFont() {
@@ -301,6 +307,15 @@ function tweenVelocity(to: number, duration: number, ease: string) {
   velTween = gsap.to(motion, { vel: to, duration, ease })
 }
 
+// Carousel only once the members have settled on their rings (morph done), never while bursting out
+function onRing(): boolean {
+  return ringLayout && Boolean(morphDept) && morph.t > 0.99
+}
+
+function spinVel(): number {
+  return morphDept && ringLayout ? RING_SPIN_VEL : SPIN_VEL
+}
+
 function idleVelocity() {
   return props.dimmed ? IDLE_VEL_DIMMED : IDLE_VEL
 }
@@ -364,7 +379,7 @@ function stepLock(dt: number) {
   lastFrameVel = vel
   if (lock.isDraw && Math.abs(rot.y - lock.lastTickY) >= TICK_STEP_RAD) {
     lock.lastTickY = rot.y
-    props.onTick?.(Math.max(0.05, Math.min(1, vel / SPIN_VEL)))
+    props.onTick?.(Math.max(0.05, Math.min(1, vel / spinVel())))
   }
   if (!done) return
 
@@ -447,7 +462,8 @@ function renderFrame(ts: number) {
       rot.y += motion.vel * dt
       lastFrameVel = motion.vel
       if (isSpinningStatus(props.status)) {
-        rot.x += motion.vel * 0.21 * dt
+        if (onRing()) rot.x += (0.12 - rot.x) * Math.min(1, 3 * dt)
+        else rot.x += motion.vel * 0.21 * dt
       } else {
         rot.x += (Math.sin(pulsePhase * 0.22) * 0.16 - rot.x) * Math.min(1, 1.2 * dt)
       }
@@ -461,7 +477,9 @@ function renderFrame(ts: number) {
       // Motion trail: fade the last frame instead of wiping it, so fast names streak instead of strobing
       ctx.globalCompositeOperation = 'destination-out'
       ctx.globalAlpha = 1
-      ctx.fillStyle = `rgba(0,0,0,${Math.max(0.3, 0.62 - (speed - TRAIL_MIN_VEL) * 0.16)})`
+      // Big department labels get short trails, or they read as stacked copies
+      const minFade = gather.t > 0.5 ? 0.5 : 0.3
+      ctx.fillStyle = `rgba(0,0,0,${Math.max(minFade, 0.62 - (speed - TRAIL_MIN_VEL) * 0.16)})`
       ctx.fillRect(0, 0, cssW, cssH)
       ctx.globalCompositeOperation = 'source-over'
     } else {
@@ -560,7 +578,9 @@ function renderFrame(ts: number) {
         if (!sprite) continue
         const isTarget = activeDept === node.id && holding
         const depthNorm = (node.depthZ + 1) * 0.5
-        const a = (isTarget ? 1 : Math.pow(depthNorm, 1.8)) * deptAlpha
+        // Once the lucky department is chosen the others step back, so its label flies clear
+        const settled = Boolean(activeDept && holding) || Boolean(pluckedDept)
+        const a = (isTarget ? 1 : Math.pow(depthNorm, 1.8) * (settled ? 0.3 : 1)) * deptAlpha
         if (a < 0.03) continue
         const swell = isTarget ? 1 + GLOW_SWELL * glow.t : 1
         const drawW = sprite.width * node.scale * swell
@@ -607,7 +627,7 @@ function releaseHold() {
   holding = false
   resetZoomAndGlow()
   lastTargetNode = null
-  if (isSpinningStatus(props.status)) motion.vel = SPIN_VEL
+  if (isSpinningStatus(props.status)) motion.vel = spinVel()
   else tweenVelocity(isDeceleratingStatus(props.status) ? DECEL_FLOOR_VEL : idleVelocity(), 1.2, 'power2.out')
 }
 
@@ -705,7 +725,7 @@ watch(
     }
     if (lock || holding) return
     if (isSpinningStatus(next)) {
-      tweenVelocity(SPIN_VEL, 0.6, 'power2.in')
+      tweenVelocity(spinVel(), 0.6, 'power2.in')
     } else if (isDeceleratingStatus(next)) {
       tweenVelocity(DECEL_FLOOR_VEL, props.decelerationSec * 0.55, 'power3.out')
     } else {
@@ -722,7 +742,7 @@ onMounted(async () => {
   }
   if (props.departmentView) gather.t = 1
   rebuildSphere()
-  if (isSpinningStatus(props.status)) motion.vel = SPIN_VEL
+  if (isSpinningStatus(props.status)) motion.vel = spinVel()
   if (props.targetParticipantId || props.targetDepartment) startLockOnCurrentTarget()
   if (typeof requestAnimationFrame !== 'undefined') {
     rafId = requestAnimationFrame(renderFrame)
