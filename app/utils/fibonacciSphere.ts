@@ -109,6 +109,23 @@ export function computeLockOnAngles(
   return { targetRotX, targetRotY }
 }
 
+/**
+ * Linear blend between two sphere points, re-normalised onto the unit sphere (keeps `a.id`).
+ */
+export function lerpSpherePoint(a: SpherePoint3D, b: SpherePoint3D, t: number): SpherePoint3D {
+  if (t <= 0) return { id: a.id, x: a.x, y: a.y, z: a.z }
+  const x = a.x + (b.x - a.x) * t
+  const y = a.y + (b.y - a.y) * t
+  const z = a.z + (b.z - a.z) * t
+  const len = Math.hypot(x, y, z) || 1
+  return { id: a.id, x: x / len, y: y / len, z: z / len }
+}
+
+/** Sphere label size multiplier: 1080p is the reference, 4K doubles, tiny windows floor at 0.7. */
+export function sphereFontScale(viewportH: number): number {
+  return Math.max(0.7, viewportH / 1080)
+}
+
 function normalizeVietnamese(raw: string): string {
   return raw
     .normalize('NFD')

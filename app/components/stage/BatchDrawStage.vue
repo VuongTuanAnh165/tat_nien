@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import gsap from 'gsap'
-import type { Participant } from '~~/shared/types/draw'
 import { useDrawStore } from '~/stores/useDrawStore'
-import { cryptoRandomInt } from '~/utils/cryptoRandom'
 import StagePrizeBanner from '~/components/stage/StagePrizeBanner.vue'
 
 const props = defineProps<{
@@ -11,278 +9,159 @@ const props = defineProps<{
   onBatchComplete: () => void
 }>()
 
-const emit = defineEmits<{
-  confirm: []
-  rejectCard: [cardIndex: number]
-}>()
-
 const store = useDrawStore()
+const rootRef = ref<HTMLElement | null>(null)
+const cometRef = ref<HTMLElement | null>(null)
 const cardRefs = ref<HTMLElement[]>([])
-
-const displaySlots = ref<Participant[]>([])
 const lockedFlags = ref<boolean[]>([])
-const flashFlags = ref<boolean[]>([])
 
-let spinInterval: ReturnType<typeof setInterval> | null = null
+const CARD_STEP_MS = 900
+const COMET_FLIGHT_SEC = 0.4
+
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null
 const cascadeTimers: Array<ReturnType<typeof setTimeout>> = []
+const tweens: gsap.core.Animation[] = []
 
-const isFourOrMore = computed(() => store.activeCandidates.length >= 4)
-
-const gridClass = computed(() =>
-  store.activeCandidates.length === 4
-    ? 'grid-cols-1 md:grid-cols-2 max-w-5xl'
-    : 'grid-cols-1 md:grid-cols-3 max-w-7xl',
-)
+const showCards = computed(() => !(store.status === 'SPINNING' && store.redrawingCardIndex === null))
+const nameFontSize = computed(() => (store.activeCandidates.length >= 4 ? 'max(30px, 4.6vh)' : 'max(32px, 5.2vh)'))
 
 function clearTimers() {
-  if (spinInterval) {
-    clearInterval(spinInterval)
-    spinInterval = null
-  }
   if (autoStopTimer) {
     clearTimeout(autoStopTimer)
     autoStopTimer = null
   }
-  while (cascadeTimers.length > 0) {
-    const t = cascadeTimers.pop()
-    if (t) clearTimeout(t)
+  while (cascadeTimers.length > 0) clearTimeout(cascadeTimers.pop())
+  while (tweens.length > 0) tweens.pop()?.kill()
+}
+
+function setLocked(idx: number, value: boolean) {
+  const next = [...lockedFlags.value]
+  next[idx] = value
+  lockedFlags.value = next
+}
+
+function revealCard(idx: number) {
+  setLocked(idx, true)
+  props.onCardLocked(idx)
+  const card = cardRefs.value[idx]
+  if (card) {
+    tweens.push(gsap.fromTo(card, { scale: 1.08 }, { scale: 1, duration: 0.5, ease: 'back.out(2.2)', force3D: true }))
   }
 }
 
-function randomDecoy(excludeId?: string): Participant {
-  const pool = store.publicParticipants.length > 0
-    ? store.publicParticipants
-    : store.participants
-  const filtered = excludeId && pool.length > 1
-    ? pool.filter(p => p.id !== excludeId)
-    : pool
-  if (filtered.length === 0) {
-    return { id: 'placeholder', fullName: '---', department: '---', enabled: true }
+// A gold comet flies from the sphere centre into the card, then the card opens
+function launchComet(idx: number) {
+  const root = rootRef.value
+  const comet = cometRef.value
+  const card = cardRefs.value[idx]
+  if (!root || !comet || !card) {
+    revealCard(idx)
+    return
   }
-  return filtered[cryptoRandomInt(filtered.length)]!
+  const rb = root.getBoundingClientRect()
+  const cb = card.getBoundingClientRect()
+  const tl = gsap.timeline()
+  tl.set(comet, { x: rb.width / 2, y: rb.height * 0.53, opacity: 1, scale: 0.6 })
+    .to(comet, {
+      x: cb.left - rb.left + cb.width / 2,
+      y: cb.top - rb.top + cb.height / 2,
+      scale: 1.4,
+      duration: COMET_FLIGHT_SEC,
+      ease: 'power2.in',
+    })
+    .add(() => revealCard(idx))
+    .to(comet, { opacity: 0, scale: 3.2, duration: 0.3, ease: 'power1.out' })
+  tweens.push(tl)
 }
 
-function beginSpinAnimation() {
+function beginSpin() {
   clearTimers()
-  const count = store.activeCandidates.length
-  const singleIdx = store.redrawingCardIndex
-
-  if (singleIdx !== null) {
-    displaySlots.value = store.activeCandidates.map((c, idx) =>
-      idx === singleIdx ? randomDecoy(c.id) : c,
-    )
-    lockedFlags.value = store.activeCandidates.map((_, idx) => idx !== singleIdx)
-  } else {
-    displaySlots.value = Array.from({ length: count }, () => randomDecoy())
-    lockedFlags.value = Array.from({ length: count }, () => false)
-  }
-  flashFlags.value = Array.from({ length: count }, () => false)
-
-  spinInterval = setInterval(() => {
-    displaySlots.value = displaySlots.value.map((cur, idx) =>
-      lockedFlags.value[idx] ? cur : randomDecoy(cur.id),
-    )
-  }, 58)
-
-    // Auto-trigger cascade after 2.4s so the 3D sphere vortex plays dramatically before shooting firework cards
+  const redrawIdx = store.redrawingCardIndex
+  lockedFlags.value = store.activeCandidates.map((_, idx) => redrawIdx !== null && idx !== redrawIdx)
+  // The sphere vortex plays briefly, then the cards start receiving comets on their own
   autoStopTimer = setTimeout(() => {
-    if (store.status === 'SPINNING') {
-      store.requestStop()
-    }
+    if (store.status === 'SPINNING') store.requestStop()
   }, 2400)
 }
 
-function lockCardAtIndex(cardIdx: number) {
-  const winner = store.activeCandidates[cardIdx]
-  if (winner) {
-    const nextDisplay = [...displaySlots.value]
-    nextDisplay[cardIdx] = winner
-    displaySlots.value = nextDisplay
-  }
-  const nextFlags = [...lockedFlags.value]
-  nextFlags[cardIdx] = true
-  lockedFlags.value = nextFlags
-
-  const nextFlash = [...flashFlags.value]
-  nextFlash[cardIdx] = true
-  flashFlags.value = nextFlash
-
-  props.onCardLocked(cardIdx)
-
-  const el = cardRefs.value[cardIdx]
-  if (el) {
-    gsap.fromTo(
-      el,
-      { scale: 1.1 },
-      { scale: 1, duration: 0.52, ease: 'back.out(2.3)', force3D: true },
-    )
-  }
-}
-
-function beginLockCascade() {
+function beginCascade() {
   if (autoStopTimer) {
     clearTimeout(autoStopTimer)
     autoStopTimer = null
   }
+  const redrawIdx = store.redrawingCardIndex
+  const indices = redrawIdx !== null ? [redrawIdx] : store.activeCandidates.map((_, idx) => idx)
+  if (redrawIdx === null) lockedFlags.value = store.activeCandidates.map(() => false)
 
-  const singleIdx = store.redrawingCardIndex
-  const indicesToLock = singleIdx !== null
-    ? [singleIdx]
-    : store.activeCandidates.map((_, idx) => idx)
-
-  indicesToLock.forEach((cardIdx, stepIdx) => {
-    const baseDelay = stepIdx * 680
-
-    // Brief suspense slow-step flicker right before card slams into lock
-    cascadeTimers.push(
-      setTimeout(() => {
-        if (!lockedFlags.value[cardIdx]) {
-          const nextDisplay = [...displaySlots.value]
-          nextDisplay[cardIdx] = randomDecoy(nextDisplay[cardIdx]?.id)
-          displaySlots.value = nextDisplay
-        }
-      }, Math.max(0, baseDelay - 140)),
-    )
-
-    cascadeTimers.push(
-      setTimeout(() => {
-        lockCardAtIndex(cardIdx)
-
-        if (stepIdx === indicesToLock.length - 1) {
-          if (spinInterval) {
-            clearInterval(spinInterval)
-            spinInterval = null
-          }
-          cascadeTimers.push(
-            setTimeout(() => {
-              store.completeDeceleration()
-              props.onBatchComplete()
-            }, 300),
-          )
-        }
-      }, baseDelay),
-    )
+  indices.forEach((idx, step) => {
+    const at = 250 + step * CARD_STEP_MS
+    cascadeTimers.push(setTimeout(() => launchComet(idx), at))
+    if (step === indices.length - 1) {
+      cascadeTimers.push(
+        setTimeout(() => {
+          store.completeDeceleration()
+          props.onBatchComplete()
+        }, at + COMET_FLIGHT_SEC * 1000 + 450),
+      )
+    }
   })
 }
 
 watch(
   () => store.status,
-  (nextStatus) => {
-    if (nextStatus === 'SPINNING') {
-      beginSpinAnimation()
-    } else if (nextStatus === 'DECELERATING') {
-      beginLockCascade()
-    } else if (nextStatus === 'REVEALED') {
+  (next) => {
+    if (next === 'SPINNING') {
+      beginSpin()
+    } else if (next === 'DECELERATING') {
+      beginCascade()
+    } else if (next === 'REVEALED') {
       clearTimers()
-      displaySlots.value = [...store.activeCandidates]
       lockedFlags.value = store.activeCandidates.map(() => true)
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
-onBeforeUnmount(() => {
-  clearTimers()
-})
+onBeforeUnmount(clearTimers)
 </script>
 
 <template>
-  <section class="w-full px-6 xl:px-10 py-1 flex flex-col items-center justify-center space-y-4 md:space-y-5">
-    <StagePrizeBanner />
-
-    <!-- When SPINNING on full draw: showcase the 3D sphere vortex first before shooting out cards -->
+  <div ref="rootRef" class="absolute inset-0">
     <div
-      v-if="store.status === 'SPINNING' && store.redrawingCardIndex === null"
-      class="min-h-[340px] flex flex-col items-center justify-end pb-4 space-y-4"
+      v-if="showCards"
+      class="absolute inset-x-[4vw] top-[20vh] bottom-[22vh] flex items-center justify-center gap-[1.8vw]"
     >
-      <div class="px-6 py-2.5 rounded-full bg-black/60 border border-amber-300/60 backdrop-blur-md text-amber-200 font-black text-sm md:text-lg tracking-[0.2em] uppercase shadow-xl animate-pulse">
-        QUẢ CẦU ĐANG QUAY TỐC ĐỘ CAO... SẮP BẮN PHÁO HOA!
-      </div>
-    </div>
-
-    <!-- Winner Cards Grid -->
-    <div v-else class="w-full mx-auto grid gap-4 md:gap-5" :class="gridClass">
       <article
-        v-for="(person, idx) in displaySlots"
+        v-for="(person, idx) in store.activeCandidates"
         :key="idx"
         ref="cardRefs"
-        class="relative rounded-3xl transition-colors duration-300 flex flex-col items-center justify-center text-center border-2"
-        :class="[
-          isFourOrMore
-            ? 'p-5 md:p-6 min-h-[175px] md:min-h-[195px]'
-            : 'p-6 md:p-8 min-h-[220px] md:min-h-[250px]',
-          lockedFlags[idx]
-            ? 'bg-gradient-to-b from-amber-500/24 via-black/68 to-black/85 gold-border-glow'
-            : 'bg-black/55 border-white/20',
-          flashFlags[idx] ? 'animate-winner-flash' : '',
-        ]"
+        class="solid-card relative flex-1 max-w-[28vw] min-h-[34vh] px-[1.6vw] py-[3vh] flex flex-col items-center justify-center text-center transition-[border-color,box-shadow] duration-500"
+        :class="{ 'is-won': lockedFlags[idx] }"
       >
-        <div class="w-full flex items-center justify-between">
-          <span
-            class="px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase"
-            :class="lockedFlags[idx] ? 'bg-amber-300 text-stone-950 shadow' : 'bg-white/15 text-white/70'"
-          >
-            Giải #{{ idx + 1 }}
-          </span>
-          <span
-            v-if="lockedFlags[idx]"
-            class="px-2.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[11px] font-extrabold uppercase tracking-wider"
-          >
-            ★ Đã chốt
-          </span>
-        </div>
-
-        <div
-          class="w-full flex items-center justify-center mt-2"
-          :class="isFourOrMore ? 'min-h-[3.8rem] md:min-h-[4.4rem]' : 'min-h-[4.8rem] md:min-h-[5.5rem]'"
-        >
+        <span class="absolute top-[2vh] label-caps">Giải #{{ idx + 1 }}</span>
+        <template v-if="lockedFlags[idx]">
           <p
-            class="font-black tracking-tight vi-display-safe text-balance break-words"
-            :class="[
-              isFourOrMore ? 'text-2xl sm:text-3xl xl:text-[32px]' : 'text-2xl sm:text-3xl xl:text-4xl',
-              lockedFlags[idx] ? 'gold-gradient-text' : 'text-white/85 blur-[0.6px]',
-            ]"
+            class="font-extrabold gold-gradient-text vi-display-safe text-balance-safe"
+            :style="{ fontSize: nameFontSize }"
           >
             {{ person.fullName }}
           </p>
-        </div>
-
-        <span
-          class="mt-2 px-4 py-1 rounded-full text-sm md:text-base font-extrabold tracking-wide"
-          :class="
-            lockedFlags[idx]
-              ? 'bg-amber-400/20 border border-amber-300/55 text-amber-100'
-              : 'bg-white/10 text-white/60'
-          "
-        >
-          {{ person.department }}
-        </span>
-
-        <!-- Single-Card Absent Re-draw Trigger -->
-        <button
-          v-if="store.status === 'REVEALED'"
-          type="button"
-          class="mt-3 px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-red-500/30 border border-white/15 hover:border-red-300/50 text-xs text-white/80 hover:text-white font-semibold transition cursor-pointer"
-          @click="emit('rejectCard', idx)"
-        >
-          Vắng mặt • Quay lại (Phím {{ idx + 1 }})
-        </button>
+          <p class="mt-[1vh] font-semibold text-white/80 text-balance-safe" style="font-size: var(--fs-body)">
+            {{ person.department }}
+          </p>
+        </template>
+        <p v-else class="font-black text-amber-200/25 animate-pulse" style="font-size: var(--fs-hero)" aria-label="Đang chờ kết quả">
+          ?
+        </p>
       </article>
     </div>
 
-    <!-- Action Bar when Revealed -->
-    <div
-      v-if="store.status === 'REVEALED'"
-      class="flex flex-wrap items-center justify-center gap-4 pt-0.5"
-    >
-      <button
-        type="button"
-        class="btn-gold-shimmer whitespace-nowrap px-9 py-3.5 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-stone-950 font-black text-lg md:text-xl tracking-wide shadow-[0_0_36px_rgba(245,208,97,0.5)] hover:brightness-105 transition cursor-pointer"
-        @click="emit('confirm')"
-      >
-        XÁC NHẬN TRAO GIẢI (ENTER)
-      </button>
-    </div>
-  </section>
+    <span
+      ref="cometRef"
+      aria-hidden="true"
+      class="absolute left-0 top-0 -ml-[2vh] -mt-[2vh] w-[4vh] h-[4vh] rounded-full opacity-0 pointer-events-none bg-[radial-gradient(circle,#fffbe0_0%,#f5d061_35%,rgba(245,208,97,0)_70%)] shadow-[0_0_4vh_2vh_rgba(245,208,97,0.55)]"
+    />
+
+    <StagePrizeBanner />
+  </div>
 </template>

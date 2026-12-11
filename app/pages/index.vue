@@ -15,6 +15,7 @@ import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
 import Top5FinaleStage from '~/components/stage/Top5FinaleStage.vue'
 import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
+import StageControlDock from '~/components/stage/StageControlDock.vue'
 
 const store = useDrawStore()
 const sound = useSoundEngine(() => store.isMuted, () => store.soundVolume)
@@ -59,17 +60,37 @@ const isSphereDimmed = computed(() => {
   return false
 })
 
-const sphereCenterXRatio = computed(() => {
-  if (store.status === 'IDLE' && !store.isSphereFullView && !store.spotlightParticipantId) {
-    return 0.72
+// Sphere placement per scene (ratios of viewport); SphereCanvas tweens between them
+const sphereLayout = computed(() => {
+  const status = store.status
+  if (status === 'IDLE') {
+    if (store.spotlightParticipantId) return { x: 0.5, y: 0.47, r: 0.35 }
+    if (store.isSphereFullView) return { x: 0.5, y: 0.54, r: 0.43 }
+    return { x: 0.69, y: 0.54, r: 0.36 }
   }
-  return 0.5
+  if (
+    store.currentRound.mode === 'two-stage'
+    && (status === 'DEPT_LOCKED' || status === 'SPINNING_PERSON' || status === 'DECELERATING_PERSON')
+  ) {
+    return { x: 0.5, y: 0.62, r: 0.27 }
+  }
+  return { x: 0.5, y: 0.56, r: 0.36 }
 })
 
-const sphereRadiusRatio = computed(() => {
-  if (store.status === 'IDLE' && store.isSphereFullView) return 0.43
-  if (store.status === 'IDLE') return 0.36
-  return 0.42
+const vignetteOpacity = computed(() => {
+  switch (store.status) {
+    case 'IDLE':
+      return 0
+    case 'SPINNING':
+      return 0.35
+    case 'DECELERATING':
+    case 'DECELERATING_PERSON':
+    case 'DEPT_LOCKED':
+    case 'SPINNING_PERSON':
+      return 0.85
+    default:
+      return 0.6
+  }
 })
 
 const sphereDecelSec = computed(() =>
@@ -197,6 +218,18 @@ function handleSphereLockComplete() {
   }
 }
 
+function toggleMuteFromStage() {
+  store.toggleMute()
+  if (store.isMuted) sound.stopAllSounds()
+  notifyStoreMutated()
+}
+
+function toggleFullSphereFromStage() {
+  if (store.status !== 'IDLE') return
+  store.toggleSphereFullView()
+  emitSnapshot()
+}
+
 function handleRemoteCommand(cmd: RemoteCommand) {
   switch (cmd.type) {
     case 'SPACE':
@@ -280,11 +313,7 @@ const { isCursorHidden } = useStageHotkeys({
     if (!isAnyOverlayOpen.value) triggerStepRound(dir)
   },
   onToggleFullscreen: toggleFullscreen,
-  onToggleMute: () => {
-    store.toggleMute()
-    if (store.isMuted) sound.stopAllSounds()
-    notifyStoreMutated()
-  },
+  onToggleMute: toggleMuteFromStage,
   onOpenAdmin: () => {
     window.open('/admin', '_blank')
   },
@@ -298,12 +327,7 @@ const { isCursorHidden } = useStageHotkeys({
       isSearchBarOpen.value = !isSearchBarOpen.value
     }
   },
-  onToggleFullSphere: () => {
-    if (store.status === 'IDLE') {
-      store.toggleSphereFullView()
-      emitSnapshot()
-    }
-  },
+  onToggleFullSphere: toggleFullSphereFromStage,
   onCloseModal: () => {
     isRosterModalOpen.value = false
     isSearchBarOpen.value = false
@@ -379,10 +403,10 @@ onBeforeUnmount(() => {
 
 <template>
   <main
-    class="relative min-h-screen w-full stage-backdrop overflow-hidden flex flex-col justify-between"
-    :class="{ 'cursor-none-stage': isCursorHidden && store.status !== 'IDLE' && !isAnyOverlayOpen }"
+    class="relative h-screen w-full stage-backdrop overflow-hidden flex flex-col"
+    :class="{ 'cursor-none-stage': isCursorHidden && !isAnyOverlayOpen }"
   >
-    <!-- Layer 1: Persistent 60fps 3D Fibonacci Name Sphere -->
+    <!-- Layer 1: persistent 3D name sphere -->
     <SphereCanvas
       :participants="store.publicParticipants"
       :status="store.status"
@@ -390,30 +414,54 @@ onBeforeUnmount(() => {
       :target-participant-id="sphereTargetId"
       :highlight-department="sphereHighlightDepartment"
       :dimmed="isSphereDimmed"
-      :center-x-ratio="sphereCenterXRatio"
-      :radius-ratio="sphereRadiusRatio"
+      :center-x-ratio="sphereLayout.x"
+      :center-y-ratio="sphereLayout.y"
+      :radius-ratio="sphereLayout.r"
       :deceleration-sec="sphereDecelSec"
       :on-tick="sound.playTick"
       :on-lock-complete="handleSphereLockComplete"
     />
 
-    <!-- Overhead Stage Light Beams -->
     <div class="pointer-events-none absolute inset-0 stage-beams" />
 
-    <!-- Ambient Golden Radial Spotlight -->
+    <!-- Vignette tightens the focus while the draw brakes -->
     <div
-      class="pointer-events-none absolute inset-0 transition-opacity duration-700"
-      :class="
-        (store.currentRound.mode === 'two-stage' || store.currentRound.mode === 'top5-finale') && store.status !== 'IDLE'
-          ? 'bg-[radial-gradient(circle_at_center,transparent_28%,rgba(0,0,0,0.72)_100%)] opacity-100'
-          : 'opacity-0'
-      "
+      class="pointer-events-none absolute inset-0 transition-opacity duration-1000 bg-[radial-gradient(circle_at_50%_55%,transparent_30%,rgba(0,0,0,0.78)_100%)]"
+      :style="{ opacity: vignetteOpacity }"
     />
 
     <StageHeader
       @select-round="triggerSelectRound"
       @open-roster="isRosterModalOpen = true"
     />
+
+    <!-- Layer 2: one scene at a time, cross-faded -->
+    <div class="absolute inset-0 z-10 pointer-events-none">
+      <Transition name="scene">
+        <PrizeShowcase v-if="store.status === 'IDLE'" />
+
+        <BatchDrawStage
+          v-else-if="store.currentRound.mode === 'batch'"
+          :on-card-locked="onBatchCardLocked"
+          :on-batch-complete="onBatchComplete"
+        />
+
+        <SingleSlotStage v-else-if="store.currentRound.mode === 'single'" />
+
+        <Top5FinaleStage
+          v-else-if="store.currentRound.mode === 'top5-finale'"
+          :on-eliminate-step="sound.playEliminationStep"
+          :on-eliminate-drop="sound.playEliminationDrop"
+          :on-finale-revealed="onFinaleRevealed"
+        />
+
+        <GrandFinaleStage
+          v-else
+          :on-department-locked="onFinaleDeptLocked"
+          :on-start-person-spin="onFinalePersonSpin"
+        />
+      </Transition>
+    </div>
 
     <ParticipantsModal
       :open="isRosterModalOpen"
@@ -427,74 +475,15 @@ onBeforeUnmount(() => {
       @spotlight="(id) => triggerSpotlight(id)"
     />
 
-    <!-- Global Stage Error Banner when outside IDLE -->
-    <div
-      v-if="store.status !== 'IDLE' && store.lastError"
-      role="alert"
-      class="z-30 mx-auto max-w-2xl px-5 py-2.5 rounded-xl bg-red-950/90 border border-red-400/60 text-red-100 text-sm font-bold text-center shadow-lg"
-    >
-      {{ store.lastError }}
-    </div>
-
-    <!-- Layer 2: Center Stage Scenario Overlay -->
-    <div class="relative z-10 flex-1 flex items-center justify-center py-2">
-      <PrizeShowcase
-        v-if="store.status === 'IDLE'"
-        @start="triggerSpace"
-        @next-round="triggerStepRound(1)"
-        @clear-spotlight="triggerSpotlight(null)"
-        @toggle-full-sphere="store.toggleSphereFullView()"
-      />
-
-      <BatchDrawStage
-        v-else-if="store.currentRound.mode === 'batch'"
-        :on-card-locked="onBatchCardLocked"
-        :on-batch-complete="onBatchComplete"
-        @confirm="triggerConfirm"
-        @reject-card="triggerRejectCard"
-      />
-
-      <SingleSlotStage
-        v-else-if="store.currentRound.mode === 'single'"
-        @stop="triggerSpace"
-        @confirm="triggerConfirm"
-        @reject="triggerRejectCurrent"
-      />
-
-      <Top5FinaleStage
-        v-else-if="store.currentRound.mode === 'top5-finale'"
-        :on-eliminate-step="sound.playEliminationStep"
-        :on-finale-revealed="onFinaleRevealed"
-        @space="triggerSpace"
-        @confirm="triggerConfirm"
-        @reject="triggerRejectCurrent"
-      />
-
-      <GrandFinaleStage
-        v-else
-        :on-department-locked="onFinaleDeptLocked"
-        :on-start-person-spin="onFinalePersonSpin"
-        @space="triggerSpace"
-        @confirm="triggerConfirm"
-        @reject="triggerRejectCurrent"
-      />
-    </div>
-
-    <!-- Discreet Hotkey Footer -->
-    <footer
-      class="z-10 px-6 xl:px-10 pb-3.5 pt-1 flex items-center justify-between text-xs text-white/50 select-none transition-opacity duration-500"
-      :class="store.status === 'IDLE' || store.status === 'REVEALED' || store.status === 'TOP5_READY' ? 'opacity-100' : 'opacity-0'"
-    >
-      <span class="font-semibold tracking-wider text-amber-200/60">AN CƯỜNG BUILDING MATERIALS • YEAR END PARTY</span>
-      <div class="hidden lg:flex items-center gap-3">
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">Space</kbd> Quay/Dừng</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">Enter</kbd> Xác nhận</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">R</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">1-4</kbd> Vắng mặt</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">/</kbd> Soi tên</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">V</kbd> Full Cầu</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">D</kbd> Danh sách</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">F</kbd> Fullscreen</span>
-      </div>
-    </footer>
+    <StageControlDock
+      :visible="!isCursorHidden || Boolean(store.lastError)"
+      @space="triggerSpace"
+      @confirm="triggerConfirm"
+      @reject="triggerRejectCurrent"
+      @reject-card="triggerRejectCard"
+      @next-round="triggerStepRound(1)"
+      @toggle-full-sphere="toggleFullSphereFromStage"
+      @toggle-mute="toggleMuteFromStage"
+    />
   </main>
 </template>

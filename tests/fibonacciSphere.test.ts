@@ -3,8 +3,10 @@ import type { Participant } from '~~/shared/types/draw'
 import {
   buildFibonacciSphere,
   computeLockOnAngles,
+  lerpSpherePoint,
   projectSpherePoint,
   searchParticipantsAccentInsensitive,
+  sphereFontScale,
 } from '~/utils/fibonacciSphere'
 
 describe('fibonacciSphere 3D projection, lock-on math & Vietnamese search', () => {
@@ -62,5 +64,23 @@ describe('fibonacciSphere 3D projection, lock-on math & Vietnamese search', () =
     expect(searchParticipantsAccentInsensitive(roster, 'bld').map(p => p.id)).toEqual(['3'])
     expect(searchParticipantsAccentInsensitive(roster, 'uoc').map(p => p.id)).toEqual(['4'])
     expect(searchParticipantsAccentInsensitive(roster, '   ')).toEqual([])
+  })
+
+  it('lerps between sphere points and stays on the unit sphere', () => {
+    const a = { id: 'a', x: 1, y: 0, z: 0 }
+    const b = { id: 'b', x: 0, y: 0, z: 1 }
+    expect(lerpSpherePoint(a, b, 0)).toEqual({ id: 'a', x: 1, y: 0, z: 0 })
+    const end = lerpSpherePoint(a, b, 1)
+    expect(end.id).toBe('a')
+    expect(end.x).toBeCloseTo(0, 9)
+    expect(end.z).toBeCloseTo(1, 9)
+    const mid = lerpSpherePoint(a, b, 0.5)
+    expect(Math.hypot(mid.x, mid.y, mid.z)).toBeCloseTo(1, 9)
+  })
+
+  it('scales sphere text with viewport height, floored for small screens', () => {
+    expect(sphereFontScale(1080)).toBe(1)
+    expect(sphereFontScale(2160)).toBe(2)
+    expect(sphereFontScale(600)).toBe(0.7)
   })
 })
