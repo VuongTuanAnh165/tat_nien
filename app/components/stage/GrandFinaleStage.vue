@@ -121,7 +121,7 @@ function buildDeptStrip(count: number, excludeFinal?: string): ReelRow[] {
   return list
 }
 
-function buildPeerStrip(count: number, excludeIdsFinal: string[] = []): ReelRow[] {
+function buildPeerStrip(count: number, excludeIdsFinal: string[] = [], initialPrevKey = ''): ReelRow[] {
   const peers = displayPeers.value
   if (peers.length === 1) {
     // Only 1 candidate in this department -> alternate with a suspense row so rows never duplicate back-to-back
@@ -133,8 +133,19 @@ function buildPeerStrip(count: number, excludeIdsFinal: string[] = []): ReelRow[
     )
   }
 
+  if (peers.length === 2) {
+    // Strictly alternate between the 2 members so they never repeat back-to-back
+    const [p0, p1] = peers as [typeof peers[0], typeof peers[0]]
+    let nextIdx = initialPrevKey === p0.id ? 1 : 0
+    return Array.from({ length: count }, () => {
+      const chosen = nextIdx === 0 ? p0 : p1
+      nextIdx = 1 - nextIdx
+      return { key: chosen.id, title: chosen.fullName, subtitle: chosen.department }
+    })
+  }
+
   const list: ReelRow[] = []
-  let prevKey = ''
+  let prevKey = initialPrevKey
   for (let i = 0; i < count; i++) {
     const exclude = i === count - 1 ? [prevKey, ...excludeIdsFinal] : [prevKey]
     const row = pickRandomPeerRow(exclude)
@@ -266,7 +277,8 @@ watch(
       const { rows: headRows, subOffset } = captureCurrentWindow(() => pickRandomPeerRow([winner.id]))
       const landing: ReelRow[] = [...headRows]
       const tailCount = PERSON_TARGET_INDEX + 3 - headRows.length
-      const generated = buildPeerStrip(tailCount, [winner.id])
+      const lastHeadKey = headRows[headRows.length - 1]?.key ?? ''
+      const generated = buildPeerStrip(tailCount, [winner.id], lastHeadKey)
       for (let idx = 0; idx < generated.length; idx++) {
         const globalIdx = idx + headRows.length
         if (globalIdx === PERSON_TARGET_INDEX) {

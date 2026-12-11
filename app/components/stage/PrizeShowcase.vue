@@ -103,10 +103,10 @@ const roundWinners = computed(() =>
               <div
                 v-for="rec in roundWinners"
                 :key="rec.id"
-                class="px-4 py-3 rounded-xl bg-black/50 border border-amber-300/45 flex items-center justify-between gap-3"
+                class="px-4 py-3 rounded-xl bg-black/50 border border-amber-300/45 flex flex-wrap items-center justify-between gap-2 min-w-0"
               >
-                <span class="font-black text-amber-100 text-base md:text-lg truncate">{{ rec.participant.fullName }}</span>
-                <span class="text-xs md:text-sm px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-300/30 text-amber-200 font-bold shrink-0">
+                <span class="font-black text-amber-100 text-base md:text-lg min-w-0 break-words">{{ rec.participant.fullName }}</span>
+                <span class="text-xs md:text-sm px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-300/30 text-amber-200 font-bold max-w-full break-words">
                   {{ rec.participant.department }}
                 </span>
               </div>
