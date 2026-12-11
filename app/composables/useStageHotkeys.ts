@@ -9,6 +9,8 @@ export interface StageHotkeyHandlers {
   onToggleFullscreen: () => void
   onToggleMute: () => void
   onOpenAdmin: () => void
+  onToggleRoster?: () => void
+  onCloseModal?: () => void
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -86,6 +88,13 @@ export function dispatchStageKeyEvent(
     case 'KeyM':
       event.preventDefault()
       handlers.onToggleMute()
+      return true
+    case 'KeyD':
+      event.preventDefault()
+      handlers.onToggleRoster?.()
+      return true
+    case 'Escape':
+      handlers.onCloseModal?.()
       return true
     default:
       return false

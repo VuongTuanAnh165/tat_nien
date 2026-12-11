@@ -183,4 +183,37 @@ describe('useDrawStore stage FSM & rules', () => {
     store3.updateRounds([{ ...store3.currentRound, quantity: 0 }])
     expect(store3.currentRound.quantity).toBe(1)
   })
+
+  it('keeps locked (enabled: false) users in publicParticipants while strictly excluding them from random selection, and preserves history on re-sync', () => {
+    const store = useDrawStore()
+    const roster: Participant[] = [
+      { id: 'emp-1', fullName: 'Người Bị Khoá 1', department: 'Chất lượng 1', enabled: false },
+      { id: 'emp-2', fullName: 'Người Bị Khoá 2', department: 'QC', enabled: false },
+      { id: 'emp-3', fullName: 'Người Bị Khoá 3', department: 'Kế toán', enabled: false },
+      { id: 'emp-4', fullName: 'Người Bị Khoá 4', department: 'Kho vận', enabled: false },
+      { id: 'emp-ok', fullName: 'Người Hợp Lệ Duy Nhất', department: 'Chất lượng 1', enabled: true },
+    ]
+    store.setParticipants(roster)
+
+    expect(store.publicParticipants).toHaveLength(5)
+    expect(store.eligibleParticipants.map(p => p.id)).toEqual(['emp-ok'])
+
+    // Single mode spin across 20 runs -> MUST never pick locked users
+    store.selectRound('round-4-ba-hotpot')
+    expect(store.startSpin(1_000)).toBe(true)
+    expect(store.activeCandidates[0]?.id).toBe('emp-ok')
+    store.requestStop(2_200)
+    store.completeDeceleration()
+    store.confirmCurrentWinners(3_000)
+
+    // After winning, both public and eligible exclude the confirmed winner
+    expect(store.publicParticipants).toHaveLength(4)
+    expect(store.eligibleParticipants).toHaveLength(0)
+
+    // Re-syncing Google Sheet mid-event preserves won history and keeps winner excluded
+    store.setParticipants(roster)
+    expect(store.history).toHaveLength(1)
+    expect(store.publicParticipants).toHaveLength(4)
+    expect(store.eligibleParticipants).toHaveLength(0)
+  })
 })

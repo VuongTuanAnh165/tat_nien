@@ -72,7 +72,7 @@ const roundWinners = computed(() =>
             Còn lại: <strong class="text-amber-300 font-black">{{ store.remainingSlotsInRound }}/{{ store.currentRound.quantity }}</strong>
           </span>
           <span class="px-4 py-2.5 rounded-xl bg-black/45 border border-white/15 text-white/90 font-semibold">
-            Sẵn sàng: <strong class="text-emerald-300 font-black">{{ store.eligibleParticipants.length }} ứng viên</strong>
+            Sẵn sàng: <strong class="text-emerald-300 font-black">{{ store.publicParticipants.length }} ứng viên</strong>
           </span>
         </div>
 

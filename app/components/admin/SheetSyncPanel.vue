@@ -26,6 +26,10 @@ const filteredParticipants = computed(() => {
   )
 })
 
+const lockedParticipantsCount = computed(() =>
+  store.participants.filter(p => !p.enabled && !store.excludedParticipantIds.has(p.id)).length,
+)
+
 const lastSyncedLabel = computed(() =>
   store.lastSyncedAt ? new Date(store.lastSyncedAt).toLocaleString('vi-VN') : 'Chưa đồng bộ',
 )
@@ -112,7 +116,8 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
           <p class="text-xs text-white/65">
             Lần cập nhật gần nhất: <strong class="text-amber-200">{{ lastSyncedLabel }}</strong> •
             Tổng: <strong>{{ store.participants.length }} người</strong> •
-            Đủ điều kiện quay: <strong class="text-emerald-300">{{ store.eligibleParticipants.length }} người</strong>
+            Đủ điều kiện quay: <strong class="text-emerald-300">{{ store.eligibleParticipants.length }} người</strong> •
+            Đã tạm khoá: <strong class="text-amber-300">{{ lockedParticipantsCount }} người</strong>
           </p>
         </div>
 
@@ -184,7 +189,7 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
           v-model="pastedCsv"
           rows="5"
           aria-label="Dán dữ liệu CSV hoặc Excel"
-          placeholder="HoTen,BoPhan&#10;Nguyễn Văn Khoản,BLĐ&#10;Đỗ Quỳnh Mai,Kế toán"
+          placeholder="HoTen,BoPhan,Trạng thái&#10;Nguyễn Tất Lành,Chất lượng 1,Đã tạm khoá&#10;Lê Văn Ước,Chất lượng 1,Đủ điều kiện"
           class="w-full p-3 rounded-xl bg-stone-950 border border-white/20 text-xs font-mono text-white focus:border-amber-300 focus:outline-none"
         />
 
@@ -281,7 +286,7 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
                   "
                   @click="togglePerson(p.id, p.enabled)"
                 >
-                  {{ p.enabled ? 'Đủ điều kiện' : 'Đang tạm khóa' }}
+                  {{ p.enabled ? 'Đủ điều kiện' : 'Đã tạm khoá' }}
                 </button>
               </td>
             </tr>

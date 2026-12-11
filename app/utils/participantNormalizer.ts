@@ -2,6 +2,13 @@ import type { Participant } from '~~/shared/types/draw'
 
 const NAME_HEADERS = new Set(['hoten', 'hovaten', 'ten', 'tennhanvien', 'fullname', 'name'])
 const DEPT_HEADERS = new Set(['bophan', 'phongban', 'ban', 'donvi', 'department', 'dept'])
+const STATUS_HEADERS = new Set(['trangthai', 'status', 'dieukien', 'state'])
+
+function isLockedStatus(rawStatus: string): boolean {
+  const norm = stripDiacriticsAndSymbols(rawStatus)
+  if (!norm || norm === 'dudieukien') return false
+  return norm.includes('tamkhoa') || norm === 'khoa' || norm === 'locked' || norm === 'disabled'
+}
 
 function stripDiacriticsAndSymbols(value: string): string {
   return value
@@ -106,6 +113,7 @@ export function parseParticipantsCsv(csvText: string): {
   const headerCells = rows[headerRowIndex]!.map(stripDiacriticsAndSymbols)
   const nameCol = headerCells.findIndex(h => NAME_HEADERS.has(h))
   const deptCol = headerCells.findIndex(h => DEPT_HEADERS.has(h))
+  const statusCol = headerCells.findIndex(h => STATUS_HEADERS.has(h))
 
   if (nameCol === -1 || deptCol === -1) {
     throw new Error('Không tìm thấy cột bắt buộc "HoTen" (Họ tên) và "BoPhan" (Bộ phận).')
@@ -120,6 +128,7 @@ export function parseParticipantsCsv(csvText: string): {
     const cells = rows[r]!
     const fullName = sanitizeText(cells[nameCol] ?? '')
     const department = sanitizeText(cells[deptCol] ?? '') || 'Chưa phân bộ phận'
+    const rawStatus = statusCol !== -1 ? sanitizeText(cells[statusCol] ?? '') : ''
 
     if (!fullName) continue
 
@@ -137,7 +146,7 @@ export function parseParticipantsCsv(csvText: string): {
       id,
       fullName,
       department,
-      enabled: true,
+      enabled: !isLockedStatus(rawStatus),
     })
     deptSet.add(department)
   }

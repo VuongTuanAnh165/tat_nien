@@ -43,8 +43,8 @@ function killAnimations() {
 }
 
 function pickRandomPeer(excludeIds: string[] = []): Participant {
-  const pool = store.eligibleParticipants.length > 0
-    ? store.eligibleParticipants
+  const pool = store.publicParticipants.length > 0
+    ? store.publicParticipants
     : store.participants
   const excludeSet = new Set(excludeIds)
   const filtered = pool.length > 1

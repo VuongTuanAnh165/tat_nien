@@ -49,11 +49,17 @@ const actStep = computed(() => {
 
 const deptCountMap = computed(() => {
   const counts = new Map<string, number>()
-  for (const p of store.eligibleParticipants) {
+  for (const p of store.publicParticipants) {
     counts.set(p.department, (counts.get(p.department) ?? 0) + 1)
   }
   return counts
 })
+
+const displayPeers = computed(() =>
+  store.publicLockedDepartmentPeers.length > 0
+    ? store.publicLockedDepartmentPeers
+    : store.lockedDepartmentPeers,
+)
 
 function killAnimations() {
   if (activeTween) {
@@ -67,18 +73,20 @@ function killAnimations() {
 }
 
 function makeDeptRow(dept: string): ReelRow {
-  const eligible = deptCountMap.value.get(dept) ?? 0
+  const count = deptCountMap.value.get(dept) ?? 0
   return {
     key: dept,
     title: dept,
-    subtitle: eligible > 0 ? `${eligible} ỨNG VIÊN HỢP LỆ` : 'BỘ PHẬN ỨNG VIÊN',
+    subtitle: count > 0 ? `${count} ỨNG VIÊN` : 'BỘ PHẬN ỨNG VIÊN',
   }
 }
 
 function pickRandomDept(excludeDepts: string[] = []): string {
-  const pool = store.departmentsPool.length > 0
-    ? store.departmentsPool
-    : ['Phòng Kinh doanh', 'QC', 'Kỹ thuật', 'Kế toán']
+  const pool = store.publicDepartmentsPool.length > 0
+    ? store.publicDepartmentsPool
+    : store.departmentsPool.length > 0
+      ? store.departmentsPool
+      : ['Phòng Kinh doanh', 'QC', 'Kỹ thuật', 'Kế toán']
   const excludeSet = new Set(excludeDepts)
   const filtered = pool.length > 1
     ? pool.filter(d => !excludeSet.has(d))
@@ -88,7 +96,7 @@ function pickRandomDept(excludeDepts: string[] = []): string {
 }
 
 function pickRandomPeerRow(excludeIds: string[] = []): ReelRow {
-  const peers = store.lockedDepartmentPeers
+  const peers = displayPeers.value
   const excludeSet = new Set(excludeIds)
   const filtered = peers.length > 1
     ? peers.filter(p => !excludeSet.has(p.id))
@@ -114,7 +122,7 @@ function buildDeptStrip(count: number, excludeFinal?: string): ReelRow[] {
 }
 
 function buildPeerStrip(count: number, excludeIdsFinal: string[] = []): ReelRow[] {
-  const peers = store.lockedDepartmentPeers
+  const peers = displayPeers.value
   if (peers.length === 1) {
     // Only 1 candidate in this department -> alternate with a suspense row so rows never duplicate back-to-back
     const solo = peers[0]!
@@ -337,7 +345,7 @@ onBeforeUnmount(() => {
       <p class="relative z-10 text-lg md:text-2xl text-white/90 font-semibold max-w-3xl text-balance leading-relaxed">
         Ai trong
         <strong class="text-amber-300 text-2xl md:text-3xl font-black">
-          {{ store.lockedDepartmentPeers.length }} thành viên
+          {{ displayPeers.length }} thành viên
         </strong>
         của <strong class="text-amber-200">{{ store.lockedDepartment }}</strong> sẽ trở thành chủ nhân
         <strong class="text-amber-300 whitespace-nowrap">{{ store.currentRound.prizeName }}</strong>?

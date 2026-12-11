@@ -51,8 +51,8 @@ function clearTimers() {
 }
 
 function randomDecoy(excludeId?: string): Participant {
-  const pool = store.eligibleParticipants.length > 0
-    ? store.eligibleParticipants
+  const pool = store.publicParticipants.length > 0
+    ? store.publicParticipants
     : store.participants
   const filtered = excludeId && pool.length > 1
     ? pool.filter(p => p.id !== excludeId)

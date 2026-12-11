@@ -3,6 +3,7 @@ import { useDrawStore } from '~/stores/useDrawStore'
 
 const emit = defineEmits<{
   selectRound: [roundId: string]
+  openRoster: []
 }>()
 
 const store = useDrawStore()
@@ -75,12 +76,22 @@ const store = useDrawStore()
       <div
         class="px-4 py-2 rounded-2xl bg-black/45 border border-amber-300/35 backdrop-blur-md flex items-center gap-5 shadow-lg"
       >
-        <div class="flex flex-col items-end">
-          <span class="text-white/65 text-[11px] md:text-xs font-bold uppercase tracking-wider">Ứng viên</span>
-          <span class="font-black text-base md:text-lg xl:text-xl text-amber-200 tabular-nums leading-tight">
-            {{ store.eligibleParticipants.length }} người
+        <button
+          type="button"
+          aria-label="Mở danh sách người chơi tham gia"
+          class="group flex flex-col items-end text-right hover:brightness-125 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 rounded-lg px-1"
+          @click="emit('openRoster')"
+        >
+          <span class="text-white/65 group-hover:text-amber-200 text-[11px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition">
+            <span>Ứng viên</span>
+            <span class="px-1.5 py-0.2 rounded bg-amber-400/20 border border-amber-300/40 text-[10px] text-amber-200">
+              Xem DS (D)
+            </span>
           </span>
-        </div>
+          <span class="font-black text-base md:text-lg xl:text-xl text-amber-200 tabular-nums leading-tight">
+            {{ store.publicParticipants.length }} người
+          </span>
+        </button>
         <div class="w-px h-8 bg-amber-300/25" />
         <div class="flex flex-col items-end">
           <span class="text-white/65 text-[11px] md:text-xs font-bold uppercase tracking-wider">Đã trao</span>

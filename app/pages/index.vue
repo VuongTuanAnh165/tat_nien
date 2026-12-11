@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { RemoteCommand } from '~~/shared/types/draw'
 import { useDrawStore } from '~/stores/useDrawStore'
 import { useSoundEngine } from '~/composables/useSoundEngine'
@@ -11,10 +11,12 @@ import PrizeShowcase from '~/components/stage/PrizeShowcase.vue'
 import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
 import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
+import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
 
 const store = useDrawStore()
 const sound = useSoundEngine(() => store.isMuted, () => store.soundVolume)
 const confetti = useConfetti()
+const isRosterModalOpen = ref(false)
 
 function emitSnapshot() {
   broadcastStageSnapshot({
@@ -151,11 +153,21 @@ const { broadcastStageSnapshot, notifyStoreMutated } = useStageChannel({
 })
 
 const { isCursorHidden } = useStageHotkeys({
-  onSpace: triggerSpace,
-  onConfirm: triggerConfirm,
-  onRejectCurrent: triggerRejectCurrent,
-  onRejectCard: triggerRejectCard,
-  onStepRound: triggerStepRound,
+  onSpace: () => {
+    if (!isRosterModalOpen.value) triggerSpace()
+  },
+  onConfirm: () => {
+    if (!isRosterModalOpen.value) triggerConfirm()
+  },
+  onRejectCurrent: () => {
+    if (!isRosterModalOpen.value) triggerRejectCurrent()
+  },
+  onRejectCard: (cardIndex) => {
+    if (!isRosterModalOpen.value) triggerRejectCard(cardIndex)
+  },
+  onStepRound: (dir) => {
+    if (!isRosterModalOpen.value) triggerStepRound(dir)
+  },
   onToggleFullscreen: toggleFullscreen,
   onToggleMute: () => {
     store.toggleMute()
@@ -164,6 +176,12 @@ const { isCursorHidden } = useStageHotkeys({
   },
   onOpenAdmin: () => {
     window.open('/admin', '_blank')
+  },
+  onToggleRoster: () => {
+    isRosterModalOpen.value = !isRosterModalOpen.value
+  },
+  onCloseModal: () => {
+    isRosterModalOpen.value = false
   },
 })
 
@@ -242,7 +260,15 @@ function onFinaleRevealed() {
       "
     />
 
-    <StageHeader @select-round="triggerSelectRound" />
+    <StageHeader
+      @select-round="triggerSelectRound"
+      @open-roster="isRosterModalOpen = true"
+    />
+
+    <ParticipantsModal
+      :open="isRosterModalOpen"
+      @close="isRosterModalOpen = false"
+    />
 
     <!-- Global Stage Error Banner when outside IDLE (e.g. 0 backup candidates left on single-card redraw) -->
     <div
@@ -301,6 +327,7 @@ function onFinaleRevealed() {
         <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">Enter</kbd> Xác nhận</span>
         <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">R</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">1-4</kbd> Vắng mặt</span>
         <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">←/→</kbd> Đổi giải</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">D</kbd> Danh sách</span>
         <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">F</kbd> Toàn màn hình</span>
         <span><kbd class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-amber-200">M</kbd> Âm thanh</span>
       </div>

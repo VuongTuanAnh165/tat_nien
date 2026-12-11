@@ -7,6 +7,7 @@ import PrizeShowcase from '~/components/stage/PrizeShowcase.vue'
 import SingleSlotStage from '~/components/stage/SingleSlotStage.vue'
 import BatchDrawStage from '~/components/stage/BatchDrawStage.vue'
 import GrandFinaleStage from '~/components/stage/GrandFinaleStage.vue'
+import ParticipantsModal from '~/components/stage/ParticipantsModal.vue'
 import LiveDirectorPanel from '~/components/admin/LiveDirectorPanel.vue'
 
 describe('Stage LED presentation components', () => {
@@ -122,5 +123,41 @@ describe('Stage LED presentation components', () => {
     })
     expect(finale.text()).toContain('VINH DANH CHỦ NHÂN')
     expect(finale.text()).toContain('Máy giặt cao cấp')
+  })
+
+  it('shows public participant count on stage and renders stealth ParticipantsModal with department filter hiding lock status', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDrawStore()
+
+    store.setParticipants([
+      { id: 'emp-1', fullName: 'Nguyễn Tất Lành', department: 'Chất lượng 1', enabled: false },
+      { id: 'emp-2', fullName: 'Lê Văn Ước', department: 'Chất lượng 1', enabled: true },
+      { id: 'emp-3', fullName: 'Đỗ Quỳnh Mai', department: 'Kế toán', enabled: true },
+    ])
+
+    const header = mount(StageHeader, { global: { plugins: [pinia] } })
+    expect(header.text()).toContain('3 người')
+
+    const showcase = mount(PrizeShowcase, { global: { plugins: [pinia] } })
+    expect(showcase.text()).toContain('3 ứng viên')
+
+    const modal = mount(ParticipantsModal, {
+      props: { open: true },
+      global: { plugins: [pinia] },
+    })
+
+    // All 3 employees appear on homepage modal, with ZERO mention of locked status
+    expect(modal.text()).toContain('Nguyễn Tất Lành')
+    expect(modal.text()).toContain('Lê Văn Ước')
+    expect(modal.text()).toContain('Đỗ Quỳnh Mai')
+    expect(modal.text().toLowerCase()).not.toContain('tạm khoá')
+    expect(modal.text().toLowerCase()).not.toContain('tạm khóa')
+
+    // Department filter narrows down to Kế toán only
+    const deptSelect = modal.find('select')
+    await deptSelect.setValue('Kế toán')
+    expect(modal.text()).toContain('Đỗ Quỳnh Mai')
+    expect(modal.text()).not.toContain('Nguyễn Tất Lành')
   })
 })

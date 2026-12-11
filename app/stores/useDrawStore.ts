@@ -57,11 +57,27 @@ export const useDrawStore = defineStore(
       return set
     })
 
+    // Public roster includes locked (enabled: false) staff for stage count & decoy reels; random picks strictly use eligibleParticipants.
+    const publicParticipants = computed(() =>
+      participants.value.filter(
+        p => !excludedParticipantIds.value.has(p.id),
+      ),
+    )
+
     const eligibleParticipants = computed(() =>
       participants.value.filter(
         p => p.enabled && !excludedParticipantIds.value.has(p.id),
       ),
     )
+
+    const publicDepartmentsPool = computed(() =>
+      Array.from(new Set(publicParticipants.value.map(p => p.department))),
+    )
+
+    const publicLockedDepartmentPeers = computed(() => {
+      if (!lockedDepartment.value) return []
+      return publicParticipants.value.filter(p => p.department === lockedDepartment.value)
+    })
 
     const wonCountByRound = computed(() => {
       const counts = new Map<string, number>()
@@ -477,7 +493,10 @@ export const useDrawStore = defineStore(
       redrawingCardIndex,
       lastError,
       excludedParticipantIds,
+      publicParticipants,
       eligibleParticipants,
+      publicDepartmentsPool,
+      publicLockedDepartmentPeers,
       wonCountByRound,
       wonInCurrentRound,
       remainingSlotsInRound,
