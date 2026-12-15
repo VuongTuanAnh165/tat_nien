@@ -7,6 +7,7 @@ import { useStageSound } from '~/composables/useSoundEngine'
 import { cryptoRandomInt, cryptoShuffle } from '~/utils/cryptoRandom'
 import { flyLabel } from '~/utils/flyLabel'
 import { sweepPath } from '~/utils/sphereMotion'
+import { TOP5_ELIMINATION_GAP_MS } from '~/utils/autoDraw'
 import StagePrizeBanner from '~/components/stage/StagePrizeBanner.vue'
 import WinnerReveal from '~/components/stage/WinnerReveal.vue'
 
@@ -141,6 +142,8 @@ function eliminateNext() {
     if (token !== runId) return
     busy.value = false
     if (losersQueue.length === 0) crownChampion()
+    // Auto-pilot: the next sweep starts by itself (a Space press only brings it forward)
+    else schedule(TOP5_ELIMINATION_GAP_MS, eliminateNext)
   })
 }
 

@@ -126,6 +126,7 @@ describe('useDrawStore stage FSM & rules', () => {
     expect(store.eligibleParticipants.every(p => p.department !== 'BLĐ')).toBe(true)
 
     // Select Round 8 (Giải Nhì - Cây lọc nước - two-stage)
+    store.updateRounds(store.rounds.map(r => r.id === 'round-8-nhi-dispenser' ? { ...r, mode: 'two-stage' as const } : r))
     store.selectRound('round-8-nhi-dispenser')
     expect(store.handleSpaceAction(1_000)).toBe('SPINNING')
     expect(store.lockedDepartment).toBeTruthy()
@@ -153,6 +154,7 @@ describe('useDrawStore stage FSM & rules', () => {
 
     const store1 = useDrawStore()
     store1.setParticipants(createSampleRoster(20))
+    store1.updateRounds(store1.rounds.map(r => r.id === 'round-8-nhi-dispenser' ? { ...r, mode: 'two-stage' as const } : r))
     store1.selectRound('round-8-nhi-dispenser')
     store1.startSpin(1_000)
     const announcedWinner = store1.activeCandidates[0]!
@@ -240,6 +242,7 @@ describe('useDrawStore stage FSM & rules', () => {
     store.confirmCurrentWinners(3_000)
 
     // Spin Round 8 (Giải Nhì): emp-10 MUST be selected via Two-Stage Reveal
+    store.updateRounds(store.rounds.map(r => r.id === 'round-8-nhi-dispenser' ? { ...r, mode: 'two-stage' as const } : r))
     store.selectRound('round-8-nhi-dispenser')
     expect(store.startSpin(4_000)).toBe(true)
     expect(store.activeCandidates[0]?.id).toBe('emp-10')

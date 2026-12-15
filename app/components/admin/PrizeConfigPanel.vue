@@ -204,7 +204,7 @@ function restoreDefaults() {
             />
           </div>
 
-          <div class="md:col-span-3">
+          <div class="md:col-span-2">
             <label :for="`mode-${round.id}`" class="block text-[11px] text-white/55 mb-1">Chế độ sân khấu</label>
             <select
               :id="`mode-${round.id}`"
@@ -216,6 +216,18 @@ function restoreDefaults() {
               <option value="two-stage">Two-Stage (Lọc sáng Bộ phận 2 nhịp)</option>
               <option value="top5-finale">Top 5 Chung kết (Rút 5 ứng viên & loại dần)</option>
             </select>
+          </div>
+
+          <div class="md:col-span-1">
+            <label :for="`sec-${round.id}`" class="block text-[11px] text-white/55 mb-1" title="Từ lúc bấm quay đến lúc ra kết quả">Giây</label>
+            <input
+              :id="`sec-${round.id}`"
+              v-model.number="round.durationSec"
+              type="number"
+              min="10"
+              max="600"
+              class="w-full px-2.5 py-2 rounded-lg bg-stone-950 border border-white/15 text-sm font-bold text-white text-center"
+            />
           </div>
         </div>
 

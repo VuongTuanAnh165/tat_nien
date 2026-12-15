@@ -8,6 +8,7 @@ import type {
   StageTheme,
 } from '~~/shared/types/draw'
 import { DEFAULT_PRIZE_ROUNDS } from '~/constants/defaultPrizes'
+import { defaultDurationSec } from '~/utils/autoDraw'
 import {
   cryptoRandomInt,
   pickTop5Showdown,
@@ -518,10 +519,12 @@ export const useDrawStore = defineStore(
       rounds.value = nextRounds.map((r, idx) => {
         const qty = Math.max(1, Math.trunc(Number(r.quantity) || 1))
         const uniquePresets = Array.from(new Set(r.presetWinnerIds ?? [])).slice(0, qty)
+        const sec = Math.trunc(Number(r.durationSec))
         return {
           ...r,
           order: idx + 1,
           quantity: qty,
+          durationSec: sec > 0 ? Math.min(600, Math.max(10, sec)) : defaultDurationSec(r.mode),
           presetWinnerIds: uniquePresets,
         }
       })
@@ -534,20 +537,27 @@ export const useDrawStore = defineStore(
     function reconcileHydratedSpinState() {
       // Migrate legacy /images/prizes/prize-*.png paths and upgrade Round 9 if not yet won
       const defaultById = new Map(DEFAULT_PRIZE_ROUNDS.map(r => [r.id, r]))
-      let migratedRoundImages = false
+      let migratedRounds = false
       rounds.value = rounds.value.map((r) => {
         let updated = r
         if (/^\/images\/prizes\/prize-\d+\.png$/i.test(r.imageUrl)) {
-          migratedRoundImages = true
+          migratedRounds = true
           const def = defaultById.get(r.id)
           updated = {
             ...updated,
             imageUrl: def ? def.imageUrl : r.imageUrl.replace(/\.png$/i, '.webp'),
           }
         }
+        // Saved before auto-pilot existed: take the new defaults once (second prize leaves two-stage for single)
+        if (typeof r.durationSec !== 'number') {
+          migratedRounds = true
+          const def = defaultById.get(r.id)
+          const mode = def?.mode === 'single' && r.mode === 'two-stage' ? 'single' : updated.mode
+          updated = { ...updated, mode, durationSec: def?.durationSec ?? defaultDurationSec(mode) }
+        }
         return updated
       })
-      if (migratedRoundImages) {
+      if (migratedRounds) {
         flushPersistSync()
       }
 

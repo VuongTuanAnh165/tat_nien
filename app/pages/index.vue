@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import type { RemoteCommand } from '~~/shared/types/draw'
-import { useDrawStore } from '~/stores/useDrawStore'
+import { MIN_SPIN_DURATION_MS, useDrawStore } from '~/stores/useDrawStore'
+import { DEPT_HOLD_MS, TOP5_READY_HOLD_MS, autoSpinSec } from '~/utils/autoDraw'
 import { STAGE_SOUND_KEY, useSoundEngine } from '~/composables/useSoundEngine'
 import { useStagePluck } from '~/composables/useStagePluck'
 import { fitIdleRadius } from '~/utils/sphereMotion'
@@ -365,6 +366,34 @@ watch(
   },
 )
 
+// Auto-pilot: every step after the start press runs on its own; Space still stops/advances early.
+// Any status change (an early press included) cancels the pending step.
+let autoStepTimer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => store.status,
+  (status) => {
+    if (autoStepTimer) clearTimeout(autoStepTimer)
+    autoStepTimer = null
+    const round = store.currentRound
+    let delayMs: number | null = null
+    if (status === 'SPINNING' || status === 'SPINNING_PERSON') {
+      const names = store.redrawingCardIndex !== null ? 1 : store.activeCandidates.length
+      const elapsed = Date.now() - store.spinStartedAt
+      delayMs = Math.max(MIN_SPIN_DURATION_MS, autoSpinSec(round.mode, round.durationSec, names) * 1000 - elapsed)
+    } else if (status === 'DEPT_LOCKED') {
+      delayMs = DEPT_HOLD_MS
+    } else if (status === 'TOP5_READY') {
+      delayMs = TOP5_READY_HOLD_MS
+    }
+    if (delayMs === null) return
+    autoStepTimer = setTimeout(() => {
+      autoStepTimer = null
+      if (store.status === status) store.handleSpaceAction()
+    }, delayMs)
+  },
+  { immediate: true },
+)
+
 watch(
   () => store.isMuted,
   (muted) => {
@@ -450,6 +479,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearSpotlightTimer()
+  if (autoStepTimer) clearTimeout(autoStepTimer)
   window.removeEventListener('resize', syncViewport)
   pluck.release()
 })

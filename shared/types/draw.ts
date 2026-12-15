@@ -29,6 +29,8 @@ export interface PrizeRound {
   unitValue: number
   imageUrl: string
   mode: StageMode
+  /** Press-to-reveal time of one draw on the stage (auto-stop) */
+  durationSec: number
   presetWinnerIds?: string[]
 }
 

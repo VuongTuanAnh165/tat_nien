@@ -10,6 +10,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 370_000,
     imageUrl: '/images/prizes/prize-9.webp',
     mode: 'batch',
+    durationSec: 40,
   },
   {
     id: 'round-2-kk-bowls',
@@ -20,6 +21,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 380_000,
     imageUrl: '/images/prizes/prize-7.webp',
     mode: 'batch',
+    durationSec: 40,
   },
   {
     id: 'round-3-kk-kettle',
@@ -30,6 +32,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 406_000,
     imageUrl: '/images/prizes/prize-8.webp',
     mode: 'batch',
+    durationSec: 40,
   },
   {
     id: 'round-4-ba-hotpot',
@@ -40,6 +43,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 960_000,
     imageUrl: '/images/prizes/prize-6.webp',
     mode: 'single',
+    durationSec: 40,
   },
   {
     id: 'round-5-ba-pots',
@@ -50,6 +54,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 1_500_000,
     imageUrl: '/images/prizes/prize-4.webp',
     mode: 'single',
+    durationSec: 40,
   },
   {
     id: 'round-6-ba-cooler',
@@ -60,6 +65,7 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 1_800_000,
     imageUrl: '/images/prizes/prize-5.webp',
     mode: 'single',
+    durationSec: 40,
   },
   {
     id: 'round-7-nhi-steamer',
@@ -69,7 +75,8 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     quantity: 1,
     unitValue: 2_900_000,
     imageUrl: '/images/prizes/prize-2.webp',
-    mode: 'two-stage',
+    mode: 'single',
+    durationSec: 60,
   },
   {
     id: 'round-8-nhi-dispenser',
@@ -79,7 +86,8 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     quantity: 1,
     unitValue: 3_350_000,
     imageUrl: '/images/prizes/prize-3.webp',
-    mode: 'two-stage',
+    mode: 'single',
+    durationSec: 60,
   },
   {
     id: 'round-9-nhat-washer',
@@ -90,5 +98,6 @@ export const DEFAULT_PRIZE_ROUNDS: PrizeRound[] = [
     unitValue: 6_500_000,
     imageUrl: '/images/prizes/prize-1.webp',
     mode: 'top5-finale',
+    durationSec: 90,
   },
 ]

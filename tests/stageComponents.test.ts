@@ -113,6 +113,7 @@ describe('Stage LED presentation components', () => {
 
     // Two-stage Finale revealed (Round 8)
     store.clearTransientSpinState()
+    store.updateRounds(store.rounds.map(r => r.id === 'round-8-nhi-dispenser' ? { ...r, mode: 'two-stage' as const } : r))
     store.selectRound('round-8-nhi-dispenser')
     store.startSpin(4_000)
     store.requestStop(5_200)
@@ -281,6 +282,8 @@ describe('Stage LED presentation components', () => {
       { id: 'q1', fullName: 'Trần Quỳnh Giang', department: 'QC', enabled: true },
       { id: 'q2', fullName: 'Hoàng Văn Lượng', department: 'QC', enabled: true },
     ])
+
+    store.updateRounds(store.rounds.map(r => r.id === 'round-8-nhi-dispenser' ? { ...r, mode: 'two-stage' as const } : r))
 
     store.selectRound('round-8-nhi-dispenser')
     store.startSpin(1_000)

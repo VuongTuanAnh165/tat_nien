@@ -37,6 +37,8 @@ describe('Full An Cuong Year-End Party 500-participant 16-prize simulation', () 
 
     const store = useDrawStore()
     store.setParticipants(parsed.participants, parsed.duplicateWarnings)
+    // Second prize defaults to single now; keep the two-stage path covered
+    store.updateRounds(store.rounds.map(r => r.id.includes('-nhi-') ? { ...r, mode: 'two-stage' as const } : r))
 
     let clock = 10_000
     for (const round of store.sortedRounds) {
