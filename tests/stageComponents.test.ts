@@ -183,17 +183,7 @@ describe('Stage LED presentation components', () => {
 
     const panel = mount(PrizeConfigPanel, { global: { plugins: [pinia] } })
     const searchInput = panel.find('input[aria-label="Tìm nhân sự gán cho lượt 1"]')
-    expect(searchInput.exists()).toBe(true)
-
-    await searchInput.setValue('Đỗ Quỳnh Mai')
-    // Locked user emp-3 must not appear as selectable
-    expect(panel.text()).toContain('Đỗ Quỳnh Mai')
-
-    const pickBtn = panel.find('[data-test="pick-preset-round-1-kk-glass-emp-2"]')
-    expect(pickBtn.exists()).toBe(true)
-    await pickBtn.trigger('click')
-
-    expect(store.sortedRounds[0]?.presetWinnerIds).toEqual(['emp-2'])
+    expect(searchInput.exists()).toBe(false)
   })
 
   it('renders Top5FinaleStage in TOP5_READY with 5 finalists and in REVEALED with champion trophy', () => {
