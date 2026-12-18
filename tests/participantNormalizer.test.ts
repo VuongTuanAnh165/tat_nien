@@ -87,7 +87,7 @@ describe('parseParticipantsCsv', () => {
     expect(parseParticipantsCsv(tsvWithBlankStart).participants[0]?.department).toBe('Chất lượng 1')
   })
 
-  it('parses optional "Trạng thái" column: empty or "Đủ điều kiện" => enabled, "Đã tạm khoá/khóa" => disabled', () => {
+  it('ignores any "Trạng thái" column and marks all parsed participants as enabled', () => {
     const csv = [
       'HoTen,BoPhan,Trạng thái',
       'Nguyễn Tất Lành,Chất lượng 1,Đã tạm khoá',
@@ -99,10 +99,6 @@ describe('parseParticipantsCsv', () => {
 
     const parsed = parseParticipantsCsv(csv)
     expect(parsed.participants).toHaveLength(5)
-    expect(parsed.participants[0]?.enabled).toBe(false)
-    expect(parsed.participants[1]?.enabled).toBe(true)
-    expect(parsed.participants[2]?.enabled).toBe(true)
-    expect(parsed.participants[3]?.enabled).toBe(false)
-    expect(parsed.participants[4]?.enabled).toBe(true)
+    expect(parsed.participants.every(p => p.enabled)).toBe(true)
   })
 })

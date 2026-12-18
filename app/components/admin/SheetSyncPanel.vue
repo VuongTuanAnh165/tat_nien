@@ -26,10 +26,6 @@ const filteredParticipants = computed(() => {
   )
 })
 
-const lockedParticipantsCount = computed(() =>
-  store.participants.filter(p => !p.enabled && !store.excludedParticipantIds.has(p.id)).length,
-)
-
 const lastSyncedLabel = computed(() =>
   store.lastSyncedAt ? new Date(store.lastSyncedAt).toLocaleString('vi-VN') : 'Chưa đồng bộ',
 )
@@ -92,16 +88,6 @@ function handleCsvFileUpload(ev: Event) {
   }
   reader.readAsText(file, 'utf-8')
 }
-
-function toggleDepartment(deptName: string, currentlyEnabled: boolean) {
-  store.toggleDepartmentEligibility(deptName, !currentlyEnabled)
-  emit('mutated')
-}
-
-function togglePerson(id: string, currentlyEnabled: boolean) {
-  store.toggleParticipantEligibility(id, !currentlyEnabled)
-  emit('mutated')
-}
 </script>
 
 <template>
@@ -116,8 +102,7 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
           <p class="text-xs text-white/65">
             Lần cập nhật gần nhất: <strong class="text-amber-200">{{ lastSyncedLabel }}</strong> •
             Tổng: <strong>{{ store.participants.length }} người</strong> •
-            Đủ điều kiện quay: <strong class="text-emerald-300">{{ store.eligibleParticipants.length }} người</strong> •
-            Đã tạm khoá: <strong class="text-amber-300">{{ lockedParticipantsCount }} người</strong>
+            Đủ điều kiện quay: <strong class="text-emerald-300">{{ store.eligibleParticipants.length }} người</strong>
           </p>
         </div>
 
@@ -189,7 +174,7 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
           v-model="pastedCsv"
           rows="5"
           aria-label="Dán dữ liệu CSV hoặc Excel"
-          placeholder="HoTen,BoPhan,Trạng thái&#10;Nguyễn Tất Lành,Chất lượng 1,Đã tạm khoá&#10;Lê Văn Ước,Chất lượng 1,Đủ điều kiện"
+          placeholder="HoTen,BoPhan&#10;Nguyễn Tất Lành,Chất lượng 1&#10;Lê Văn Ước,Chất lượng 1"
           class="w-full p-3 rounded-xl bg-stone-950 border border-white/20 text-xs font-mono text-white focus:border-amber-300 focus:outline-none"
         />
 
@@ -204,33 +189,26 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
       </div>
     </div>
 
-    <!-- Department Quick Filter Chips (e.g. toggle BLD in 1 click!) -->
+    <!-- Department Summary Chips -->
     <div v-if="store.departmentsSummary.length > 0" class="p-6 rounded-2xl bg-stone-900/90 border border-white/15 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-black uppercase tracking-wider text-amber-200">
-          Lọc Tham Gia Nhanh Theo Bộ Phận ({{ store.departmentsSummary.length }} bộ phận)
+          Danh Sách Bộ Phận ({{ store.departmentsSummary.length }} bộ phận)
         </h3>
-        <span class="text-xs text-white/60">Bấm vào từng bộ phận (VD: BLĐ) để Bật/Tắt quyền tham gia quay thưởng</span>
+        <span class="text-xs text-white/60">Toàn bộ nhân sự đồng bộ từ Google Sheet đều đủ điều kiện tham gia quay thưởng</span>
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <button
+        <div
           v-for="dept in store.departmentsSummary"
           :key="dept.name"
-          type="button"
-          class="px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition cursor-pointer"
-          :class="
-            dept.enabled
-              ? 'bg-emerald-950/60 border-emerald-400/50 text-emerald-100'
-              : 'bg-stone-950/80 border-white/15 text-white/40 line-through'
-          "
-          @click="toggleDepartment(dept.name, dept.enabled)"
+          class="px-3.5 py-2 rounded-xl border bg-emerald-950/60 border-emerald-400/50 text-emerald-100 text-xs font-bold flex items-center gap-2"
         >
           <span>{{ dept.name }}</span>
           <span class="px-1.5 py-0.5 rounded bg-black/50 text-[11px]">
             {{ dept.eligible }}/{{ dept.total }}
           </span>
-        </button>
+        </div>
       </div>
     </div>
 
@@ -275,19 +253,12 @@ function togglePerson(id: string, currentlyEnabled: boolean) {
                 >
                   Đã trúng / Đã quay
                 </span>
-                <button
+                <span
                   v-else
-                  type="button"
-                  class="px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition"
-                  :class="
-                    p.enabled
-                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
-                      : 'bg-white/10 text-white/45 border border-white/15'
-                  "
-                  @click="togglePerson(p.id, p.enabled)"
+                  class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-xs font-bold"
                 >
-                  {{ p.enabled ? 'Đủ điều kiện' : 'Đã tạm khoá' }}
-                </button>
+                  Đủ điều kiện
+                </span>
               </td>
             </tr>
           </tbody>
